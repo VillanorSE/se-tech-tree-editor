@@ -71,6 +71,7 @@ body.compact #results{position:static;max-height:240px}
 body.compact #saveState{font-size:11px;line-height:1.2;white-space:normal;text-align:center;flex:1;min-width:0;padding:3px 4px}
 body.compact #panel{position:fixed;left:0;right:0;bottom:var(--kb,0px);width:auto;max-height:calc(var(--vvh,100dvh) * .55);z-index:10;border-left:0;border-top:2px solid var(--accent);border-radius:12px 12px 0 0;padding:0 12px calc(12px + env(safe-area-inset-bottom));overscroll-behavior:contain;display:none}
 body.compact.sheet #panel{display:block}
+body.compact.dragging #panel{visibility:hidden}
 body.compact.sheet.typing #panel{max-height:calc(var(--vvh,100dvh) - 8px)}
 body.compact #sheetHead{display:flex;position:sticky;top:0;background:var(--panel);padding:6px 0;gap:8px;align-items:center;z-index:1}
 body.compact #sheetHead b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -81,20 +82,26 @@ body.compact #toast{bottom:auto;top:8px;width:90%}
 body.compact dialog{width:94vw;max-width:94vw;max-height:90dvh}
 body.compact dialog .btns{flex-wrap:wrap}
 body.compact #banner span{flex-basis:100%}
+body.compact #bar1{flex-wrap:wrap}
+body.compact #saveState{order:10;flex:1 0 100%}
+body.compact #bSave{margin-left:auto}
 /* sideways: one row of bars */
 @media (orientation:landscape) and (max-height:500px){
   body.compact{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
   body.compact #main{grid-column:1/-1}
-  body.compact #saveState{flex:0 0 110px}
+  body.compact #bar1{flex-wrap:nowrap}
+  body.compact #saveState{order:0;flex:0 0 130px}
+  body.compact #tabs button{padding:4px 6px;letter-spacing:0}
+  body.compact #bSave{margin-left:0}
 }
 </style>
 </head>
 <body>
 <div class="bar" id="bar1">
   <button id="bUndo" title="Ctrl+Z">Undo</button><button id="bRedo" title="Ctrl+Y">Redo</button>
-  <button id="bLink" title="Select a card, press this, then press the other card">Link</button>
+  <button id="bLink" title="Select a card, press this, then tap the cards it needs">Needs</button>
   <span id="saveState"></span>
-  <button id="bSave" title="Ctrl+S">Save</button>
+  <button id="bSave" title="Ctrl+S">Save</button><button id="bSend" title="Make a file for Drive or the computer" hidden>Send file</button>
   <div class="menu" id="menu">
     <button id="bOpen">Open</button><button id="bNew">New</button><button id="bSaveAs" title="Always a new file">Save as</button>
     <button id="bNeeds" title="Dragging from a card edge makes a needs link">Link: needs</button><button id="bExcl" title="Dragging from a card edge makes an excludes link (or hold Alt)">Link: excludes</button>
@@ -137,7 +144,7 @@ function newDoc(){
 }
 
 // S.doc is the tree; rev tells whether it differs from what is in the file.
-const S={doc:newDoc(),rev:0,savedRev:0,nextRev:1,undo:[],redo:[],tab:null,sel:new Set(),linkType:"needs",linking:null,sheet:false,views:{},handle:null,fileName:""};
+const S={doc:newDoc(),rev:0,savedRev:0,nextRev:1,undo:[],redo:[],tab:null,sel:new Set(),linkType:"needs",linking:null,sheet:false,views:{},handle:null,fileName:"",phoneRev:-1,lastFile:0,how:""};
 let drag=null,hover=null,clip=null,mouse={x:0,y:0},lastKey=null,lastLinkDelete=0;
 
 const card=id=>S.doc.cards.find(c=>c.id===id);
@@ -226,24 +233,32 @@ function removeLink(id){
   lastLinkDelete=Date.now();toast("Link removed. Ctrl+Z brings it back.");
 }
 
-// "Link" button: select a card, press Link, press the other card. Works across tabs.
+// "Needs" button: with a card selected, press it, then tap each thing that card needs. Tap again to take one off.
 function startLink(){
   if(S.linking)return endLink();
-  if(S.sel.size!==1)return toast("Select one card first, then press Link.",true);
-  S.linking={from:[...S.sel][0],type:S.linkType};S.sheet=false;closeMenu();panel();banner();draw();
+  if(S.sel.size!==1)return toast("Select one card first, then press Needs.",true);
+  S.linking={child:[...S.sel][0],type:S.linkType};S.sheet=false;closeMenu();panel();banner();draw();
 }
+// the link the current mode would toggle between the chosen card and another one
+const linkedAs=id=>{const L=S.linking;return S.doc.links.find(l=>l.type===L.type&&
+  ((l.from===id&&l.to===L.child)||(L.type==="excludes"&&l.to===id&&l.from===L.child)))};
 function banner(){
-  const b=$("banner"),L=S.linking;b.textContent="";b.hidden=!L;$("bLink").classList.toggle("on",!!L);
+  const b=$("banner");
+  if(S.linking&&!card(S.linking.child))S.linking=null;
+  const L=S.linking;b.textContent="";b.hidden=!L;$("bLink").classList.toggle("on",!!L);
   if(!L)return;
-  const name=title(card(L.from));
-  const swap=el("button",{id:"bSwap",textContent:L.type==="needs"?'Make it "excludes"':'Make it "needs"'});
-  swap.onclick=()=>{L.type=L.type==="needs"?"excludes":"needs";banner()};
-  const stop=el("button",{textContent:"Cancel"});stop.onclick=endLink;
-  b.append(el("span",{textContent:L.type==="needs"?`Press the card that needs "${name}".`:`Press the card that excludes "${name}".`}),swap,stop);
+  const name=card(L.child).name.trim()||"this card";
+  const swap=el("button",{id:"bSwap",textContent:L.type==="needs"?"Excludes instead":"Needs instead"});
+  swap.onclick=()=>{L.type=L.type==="needs"?"excludes":"needs";banner();draw()};
+  const done=el("button",{id:"bDone",textContent:"Done"});done.onclick=endLink;
+  b.append(el("span",{textContent:L.type==="needs"?`Tap what ${name} needs. Tap it again to take it off.`:`Tap what ${name} excludes. Tap it again to take it off.`}),swap,done);
 }
 function endLink(){S.linking=null;banner();draw()}
 function finishLink(id){
-  if(id!==S.linking.from&&addLink(S.linking.from,id,S.linking.type)){endLink();toast("Linked.")}
+  const L=S.linking;if(id===L.child)return;
+  const old=linkedAs(id);
+  if(old)removeLink(old.id);else addLink(id,L.child,L.type);
+  draw();
 }
 
 /* ---------- drawing ---------- */
@@ -347,7 +362,8 @@ function drawScene(c,tab,area,exporting){
       const d=Math.sign(x-ax);c.fillStyle="#d8d8b8";c.beginPath();c.moveTo(x-d,y);c.lineTo(x-d*11,y-7);c.lineTo(x-d*11,y+7);c.fill();
     }
   }
-  for(const k of tabCards(tab))drawCard(c,k,!exporting&&S.sel.has(k.id));
+  const up=!exporting&&lifted(); // cards picked up are drawn last, on top
+  for(const k of tabCards(tab))if(!(up&&S.sel.has(k.id)))drawCard(c,k,!exporting&&S.sel.has(k.id));
   c.textAlign="center";
   for(const {p,link,child} of g.paths){ // labels on top of cards and lines
     if(link.type==="excludes"){
@@ -368,7 +384,24 @@ function drawScene(c,tab,area,exporting){
     c.strokeStyle=s.excl?"#c4603a":"#8a8f60";c.lineWidth=1;c.strokeRect(s.x,s.y,s.w,s.h);
     c.fillStyle="#d9d8c4";c.fillText(fitText(c,s.text,s.w-10),s.x+5,s.y+10);
   }
+  if(S.linking&&!exporting)for(const k of tabCards(tab)){ // mark what the chosen card already needs (or excludes)
+    const me=k.id===S.linking.child;
+    if(!me&&!linkedAs(k.id))continue;
+    const B=box(k),needs=S.linking.type==="needs",col=me?"#fff08a":needs?"#7ee06a":"#f08a50",text=me?"THIS CARD":needs?"NEEDED":"EXCLUDED";
+    c.strokeStyle=col;c.lineWidth=4;rr(c,B.x-4,B.y-4,B.w+8,B.h+8,12);c.stroke();
+    c.font="700 12px Segoe UI, sans-serif";c.textAlign="center";
+    const w=c.measureText(text).width+14;c.fillStyle=col;rr(c,B.x+B.w/2-w/2,B.y+B.h-5,w,18,6);c.fill();
+    c.fillStyle="#11140b";c.fillText(text,B.x+B.w/2,B.y+B.h+5);
+  }
+  c.textAlign="left";
+  if(up)for(const k of tabCards(tab))if(S.sel.has(k.id)){ // lifted: a bit bigger, with a shadow where it will land
+    const B=box(k);
+    c.fillStyle="rgba(0,0,0,.45)";rr(c,B.x+8,B.y+12,B.w,B.h,9);c.fill();
+    c.save();c.translate(B.x+B.w/2,B.y+B.h/2-6);c.scale(1.08,1.08);c.translate(-B.x-B.w/2,-B.y-B.h/2);
+    drawCard(c,k,true);c.restore();
+  }
 }
+const lifted=()=>!!drag&&drag.mode==="move"&&(drag.held||drag.moved);
 function drawCard(c,k,selected){
   const B=box(k),{x,y,w,h}=B,small=isSmall(k),type=look(k),drawing=type==="drawing";
   const face={idea:["#777b6c","#4a4e42"],decided:["#8f8a5a","#57522f"],built:["#c2ae6c","#776731"]}[k.state];
@@ -424,7 +457,25 @@ function drawCard(c,k,selected){
   }
   if(selected){c.strokeStyle="#fff08a";c.lineWidth=3;rr(c,x-4,y-4,w+8,h+8,12);c.stroke()}
 }
+// While a line is dragged: the arrow points at the card that will need the other one, and a label says it in words.
+function drawLinkDrag(){
+  const k=card(drag.from),B=box(k),top=drag.top,ex=drag.type==="excludes",z=view().z;
+  const a=[B.x+B.w/2,ex?B.y+B.h/2:top?B.y:B.y+B.h],m=[mouse.x,mouse.y];
+  ctx.strokeStyle=ctx.fillStyle=ex?"#e0774a":"#fff08a";ctx.lineWidth=3;ctx.setLineDash([7,5]);
+  ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...m);ctx.stroke();ctx.setLineDash([]);
+  if(!ex){
+    const [from,to]=top?[m,a]:[a,m],t=Math.atan2(to[1]-from[1],to[0]-from[0]),r=14/z;
+    ctx.beginPath();ctx.moveTo(...to);ctx.lineTo(to[0]-r*Math.cos(t-.45),to[1]-r*Math.sin(t-.45));ctx.lineTo(to[0]-r*Math.cos(t+.45),to[1]-r*Math.sin(t+.45));ctx.fill();
+  }
+  const h=hit(mouse),o=h.card&&h.card.id!==k.id?title(h.card):"…";
+  const text=ex?`${title(k)} or ${o}, not both`:top?`${title(k)} needs ${o}`:`${o} needs ${title(k)}`;
+  ctx.font=`600 ${13/z}px Segoe UI, sans-serif`;ctx.textAlign="left";ctx.textBaseline="middle";
+  const w=ctx.measureText(text).width+14/z,x=mouse.x+14/z,y=mouse.y+20/z;
+  ctx.fillStyle="#11140b";ctx.fillRect(x,y-12/z,w,24/z);ctx.fillStyle="#fff6c0";ctx.fillText(text,x+7/z,y);
+}
 function draw(){
+  if(S.linking&&!card(S.linking.child))banner();
+  document.body.classList.toggle("dragging",lifted()); // the sheet gets out of the way
   if(!tabOf(S.tab))S.tab=S.doc.tabs[0].id; // the open tab was just deleted or undone
   const d=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight,v=view();
   if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
@@ -436,10 +487,7 @@ function draw(){
     const B=box(k);
     for(const [x,y] of [[B.x+B.w/2,B.y],[B.x+B.w/2,B.y+B.h],[B.x,B.y+B.h/2],[B.x+B.w,B.y+B.h/2]]){ctx.beginPath();ctx.arc(x,y,5,0,7);ctx.fill()}
   }
-  if(drag&&drag.mode==="link"){
-    const k=card(drag.from);ctx.strokeStyle=drag.type==="excludes"?"#c4603a":"#f0e68c";ctx.lineWidth=2;ctx.setLineDash([6,4]);
-    ctx.beginPath();ctx.moveTo(k.x+W/2,k.y+H/2);ctx.lineTo(mouse.x,mouse.y);ctx.stroke();ctx.setLineDash([]);
-  }
+  if(drag&&drag.mode==="link")drawLinkDrag();
   if(drag&&drag.mode==="box"){
     ctx.strokeStyle="#f0e68c";ctx.lineWidth=1/v.z;ctx.strokeRect(drag.start.x,drag.start.y,mouse.x-drag.start.x,mouse.y-drag.start.y);
   }
@@ -484,7 +532,7 @@ function hit(p){
   const cs=tabCards();
   for(let i=cs.length-1;i>=0;i--){
     const k=cs[i],B=box(k),m=Math.min(28,10/z);
-    if(inside(B,B.w,B.h,5/z))return {card:k,edge:!(p.x>B.x+m&&p.x<B.x+B.w-m&&p.y>B.y+m&&p.y<B.y+B.h-m)};
+    if(inside(B,B.w,B.h,(touchUsed?10:5)/z))return {card:k,edge:!(p.x>B.x+m&&p.x<B.x+B.w-m&&p.y>B.y+m&&p.y<B.y+B.h-m)};
   }
   for(const {p:pts,link} of g.paths)for(let i=1;i<pts.length;i++){
     const [ax,ay]=pts[i-1],[bx,by]=pts[i],dx=bx-ax,dy=by-ay;
@@ -494,26 +542,45 @@ function hit(p){
   return {};
 }
 // Touch: one finger pans, two pinch, tap selects, long-press adds a card or picks one up to move.
+// A selected card moves as soon as it is dragged. A real finger wobbles, hence the slack.
+const SLOP=12,PICK_MS=300,ADD_MS=500,EDGE=44; // screen pixels and milliseconds
 const touches=new Map();let touchUsed=false,press=null;
 const startMove=(k,p,client)=>({mode:"move",start:p,client,before:state(),moved:false,id:k.id,
   orig:[...S.sel].map(card).map(c=>({c,x:c.x,y:c.y,tier:c.tier}))});
 function touchDown(e){
   e.preventDefault();document.activeElement.blur();$("results").hidden=true;closeMenu();lastKey=null;
+  if(e.isPrimary&&touches.size){touches.clear();cancelDrag();drag=null} // a lost finger-up must not leave us "pinching"
   cv.setPointerCapture(e.pointerId);touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
   clearTimeout(press);
   if(touches.size===2){cancelDrag();const [a,b]=[...touches.values()];drag={mode:"pinch",d:Math.hypot(a.x-b.x,a.y-b.y)||1,x:(a.x+b.x)/2,y:(a.y+b.y)/2,v:{...view()}};return}
   if(touches.size>2)return;
   const p=mouse=world(e),h=hit(p),client={x:e.clientX,y:e.clientY},v=view();
-  drag={mode:"tap",h,p,client,vx:v.x,vy:v.y};
-  press=setTimeout(()=>{
-    if(!drag||drag.mode!=="tap"||S.linking)return;
-    if(h.card){
-      if(!S.sel.has(h.card.id))S.sel=new Set([h.card.id]);
-      S.sheet=false;panel();drag=startMove(h.card,p,client);drag.held=true;
-    }else if(!h.link&&!h.stub){drag={mode:"dead"};addCard(p.x-W/2,p.y-H/2,true)}
-    else return;
-    navigator.vibrate&&navigator.vibrate(30);draw();
-  },450);
+  drag={mode:"tap",h,p,client,vx:v.x,vy:v.y,t:e.timeStamp,selected:!!h.card&&!S.linking&&S.sel.has(h.card.id)};
+  if(!S.linking&&!h.link&&!h.stub)press=setTimeout(()=>{
+    if(!drag||drag.mode!=="tap")return;
+    if(h.card){pickUp(true);draw()}
+    else{drag={mode:"dead"};addCard(p.x-W/2,p.y-H/2,true);buzz()}
+  },h.card?PICK_MS:ADD_MS);
+}
+const buzz=()=>{navigator.vibrate&&navigator.vibrate(30)};
+function pickUp(held){
+  const {h,p,client}=drag,sheet=S.sheet;
+  clearTimeout(press);
+  if(!S.sel.has(h.card.id)){S.sel=new Set([h.card.id]);panel()}
+  drag=startMove(h.card,p,client);drag.held=held;drag.sheet=sheet;
+  if(held)buzz();
+}
+// near the edge of the canvas the view scrolls under the dragged card
+let scrolling=0;
+function edgeScroll(){
+  scrolling=0;
+  if(!drag||drag.mode!=="move"||!drag.moved||!drag.last)return;
+  const r=cv.getBoundingClientRect(),{clientX:x,clientY:y}=drag.last;
+  const push=(at,lo,hi)=>at<lo+EDGE?Math.min(EDGE,lo+EDGE-at):at>hi-EDGE?-Math.min(EDGE,at-hi+EDGE):0;
+  const dx=push(x,r.left,r.right)/4,dy=push(y,r.top,Math.min(r.bottom,visualViewport.height))/4;
+  if(!dx&&!dy)return;
+  const v=view();v.x+=dx;v.y+=dy;moveCards(drag.last,world(drag.last));draw();
+  scrolling=requestAnimationFrame(edgeScroll);
 }
 function touchMove(e){
   if(!touches.has(e.pointerId)||!drag)return;
@@ -523,10 +590,21 @@ function touchMove(e){
     const [a,b]=[...touches.values()];if(!b)return;
     const r=cv.getBoundingClientRect(),z=Math.max(.1,Math.min(2.5,drag.v.z*Math.hypot(a.x-b.x,a.y-b.y)/drag.d));
     v.z=z;v.x=(a.x+b.x)/2-r.left-(drag.x-r.left-drag.v.x)*z/drag.v.z;v.y=(a.y+b.y)/2-r.top-(drag.y-r.top-drag.v.y)*z/drag.v.z;
-  }else if(drag.mode==="tap"||drag.mode==="pan"){
-    if(drag.mode==="tap"){if(!far(e,drag.client,10))return;clearTimeout(press);drag.mode="pan"}
-    v.x=drag.vx+e.clientX-drag.client.x;v.y=drag.vy+e.clientY-drag.client.y;
-  }else if(drag.mode==="move")moveCards(e,world(e));
+  }else{
+    if(drag.mode==="tap"){
+      if(!far(e,drag.client,SLOP))return;
+      clearTimeout(press);
+      // selected, or held long enough even if the timer is late: move the card; else pan
+      if(drag.selected)pickUp(false);
+      else if(drag.h.card&&!S.linking&&e.timeStamp-drag.t>=PICK_MS)pickUp(true);
+      else drag.mode="pan";
+    }
+    if(drag.mode==="pan"){v.x=drag.vx+e.clientX-drag.client.x;v.y=drag.vy+e.clientY-drag.client.y}
+    else if(drag.mode==="move"){
+      drag.last={clientX:e.clientX,clientY:e.clientY};moveCards(e,world(e));
+      if(!scrolling)scrolling=requestAnimationFrame(edgeScroll);
+    }
+  }
   draw();
 }
 function touchUp(e){
@@ -536,9 +614,11 @@ function touchUp(e){
   if(touches.size){if(d.mode!=="dead"){cancelDrag();drag={mode:"dead"}}return}
   drag=null;
   if(d.mode==="move"){
-    if(d.moved&&d.orig.some(o=>o.c.x!==o.x||o.c.y!==o.y)){pushUndo(d.before);touched()}
-    else S.sheet=true;
+    const moved=d.moved&&d.orig.some(o=>o.c.x!==o.x||o.c.y!==o.y);
+    if(moved){pushUndo(d.before);touched()}
+    S.sheet=moved?d.sheet:true; // after a move the sheet is as it was; a hold without a move opens it
     panel();
+    if(S.sheet)showAboveSheet(card(d.id));
   }else if(d.mode==="tap")tap(d.h);
   draw();
 }
@@ -563,11 +643,12 @@ function showAboveSheet(k){
   if(left<0||left+W*v.z>r.width)v.x+=(r.width-W*v.z)/2-left;
 }
 function moveCards(e,p){
-  if(!drag.moved&&!far(e,drag.client,drag.held?8:4))return;
+  if(!drag.moved&&!far(e,drag.client,touchUsed?SLOP:4))return;
   drag.moved=true;
   for(const o of drag.orig){o.c.x=snap(o.x+p.x-drag.start.x);o.c.y=snap(o.y+p.y-drag.start.y);if(curTab().tierLines)o.c.tier=tierAt(o.c.y)}
 }
 cv.addEventListener("contextmenu",e=>{if(touchUsed)e.preventDefault()});
+cv.addEventListener("touchstart",e=>e.preventDefault(),{passive:false}); // no browser long-press menu or selection
 cv.addEventListener("pointerdown",e=>{
   touchUsed=e.pointerType==="touch";
   if(touchUsed)return touchDown(e);
@@ -582,7 +663,7 @@ cv.addEventListener("pointerdown",e=>{
   if(h.card){
     const k=h.card;
     if(e.shiftKey){S.sel.has(k.id)?S.sel.delete(k.id):S.sel.add(k.id);panel();return draw()}
-    if(h.edge){drag={mode:"link",from:k.id,type:e.altKey?"excludes":S.linkType};return draw()}
+    if(h.edge){drag={mode:"link",from:k.id,type:e.altKey?"excludes":S.linkType,top:p.y<box(k).y+Math.min(28,10/v.z)};return draw()}
     if(!S.sel.has(k.id)){S.sel=new Set([k.id]);panel()}
     drag=startMove(k,p,client);
     return draw();
@@ -615,7 +696,7 @@ cv.addEventListener("pointerup",e=>{
     else if(!d.moved){S.sel=new Set([d.id]);panel()}
   }else if(d.mode==="link"){
     const h=hit(p);
-    if(h.card&&h.card.id!==d.from)addLink(d.from,h.card.id,d.type);
+    if(h.card&&h.card.id!==d.from){if(d.top&&d.type==="needs")addLink(h.card.id,d.from,d.type);else addLink(d.from,h.card.id,d.type)}
     else if(h.card){S.sel=new Set([d.from]);panel()}
   }else if(d.mode==="click"){if(!far(e,d.client))removeLink(d.link)}
   else if(d.mode==="box"){
@@ -697,7 +778,7 @@ function panel(){
   }
   const k=sel[0];
   const close=el("button",{textContent:"Close",id:"sheetClose"});close.onclick=()=>{document.activeElement.blur();S.sheet=false;panel();draw()};
-  const link=el("button",{textContent:"Link",id:"sheetLink"});link.onclick=startLink;
+  const link=el("button",{textContent:"Needs",id:"sheetLink"});link.onclick=startLink;
   P.append(el("div",{id:"sheetHead"},el("b",{textContent:title(k)}),link,close));
   queueMicrotask(()=>P.scrollTop=scroll);
   const set=(prop,val,key)=>{change(()=>card(k.id)[prop]=val,key);};
@@ -859,19 +940,25 @@ $("bSettings").onclick=async()=>{
   });
   refresh();
 };
+const saveWay=()=>!phone()?(window.showSaveFilePicker?"Save writes straight to your file.":"Save downloads a file.")
+  :hasPickers()?"SAVE WAY A: Save writes straight back to your file. The browser asks once for permission."
+  :"SAVE WAY B: this browser cannot write to files. Save keeps the tree on this phone; Send file makes a file.";
 $("bHelp").onclick=()=>ask("Help",[
+  "THIS BROWSER. "+saveWay(),
   'CARDS. A wide card unlocks blocks. A small square with an orange arrow improves something. A green drafting card with rivets is a special block with drawings. The kind decides the shape; "Card shape" overrides it.',
   "State: grey is an idea, olive with an amber corner is decided, gold with a green corner is built. The round badge is the cost.",
   "LINES. A grey line runs from a card to what it unlocks. ALL or ANY shows how several parents count (dashed means any). A red line marked OR means choose one.",
   "PHONE",
   "Drag one finger to move around, pinch to zoom, tap a card to edit it.",
-  "Hold on empty space to add a card. Hold a card, then drag, to move it.",
-  'Link: tap a card, tap "Link", tap the other card (you may switch tab first). Tap a line to delete it.',
-  "Save sends the file to the share sheet, or downloads it. The menu button (three lines) holds everything else.",
+  "Move a card: hold it until it lifts, then drag. Surest way: tap the card to select it (Close the sheet if you like), then just drag it. Drag to the edge of the screen to scroll.",
+  "Hold on empty space to add a card.",
+  'What a card needs: tap the card, tap "Needs", then tap each thing it needs (you may switch tab). Tap one again to take it off. "Done" ends it. A new card can press "Needs" right away. Tap a line to delete it.',
+  '"Send file" opens the share sheet (or downloads), for Drive and the computer. Make a file now and then: the copy kept in a browser can be lost.',
+  "The menu button (three lines) holds everything else.",
   "COMPUTER",
   "Add a card: double-click empty space. Move: drag the middle of a card.",
   "Select several: Shift+click, or hold Shift and drag a box. Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+A, Delete.",
-  'Link: drag from the edge of one card onto another ("Link: excludes" or Alt for choose-one), or use the Link button. Click a line to delete it.',
+  'Drag a line from the TOP edge of a card to what it needs, or from its BOTTOM (or side) edge to what it leads to. "Link: excludes" or Alt makes choose-one. The "Needs" button works as on a phone. Click a line to delete it.',
   "Zoom: mouse wheel. Undo / redo: Ctrl+Z / Ctrl+Y. Save: Ctrl+S.",
   "SAVING. While tier lines are on, a card takes the tier of the band you drop it in. The browser keeps its own copy while you work. Save to a file to keep or share your tree."
 ].join("\n\n"),["Close"]);
@@ -957,36 +1044,47 @@ async function dbDo(mode,fn){
 }
 async function writeCopy(){
   clearTimeout(saveTimer);saveTimer=null;
-  const rec={doc:copy(S.doc),dirty:S.rev!==S.savedRev,fileName:S.fileName};
-  try{await dbDo("readwrite",s=>{s.put(rec,"doc:"+rec.doc.id);return s.put(rec.doc.id,"last")})}
-  catch(e){if(!dbWarned){dbWarned=true;toast("The browser could not keep its safety copy. Save to a file often.",true)}}
+  const rec={doc:copy(S.doc),dirty:S.rev!==S.savedRev,onPhone:S.rev===S.phoneRev,fileName:S.fileName,lastFile:S.lastFile,how:S.how};
+  try{await dbDo("readwrite",s=>{s.put(rec,"doc:"+rec.doc.id);return s.put(rec.doc.id,"last")});return true}
+  catch(e){if(!dbWarned){dbWarned=true;toast("The browser could not keep its safety copy. Save to a file often.",true)}return false}
 }
 function autosave(){clearTimeout(saveTimer);saveTimer=setTimeout(writeCopy,150)}
 addEventListener("pagehide",()=>{if(saveTimer)writeCopy()});
 const readCopy=id=>dbDo("readonly",s=>s.get("doc:"+id)).catch(()=>null);
+// the file the tree came from, remembered so Save can write back to it after a reload
+const keepHandle=(id,h)=>dbDo("readwrite",s=>h?s.put(h,"handle:"+id):s.delete("handle:"+id)).catch(()=>{});
+const readHandle=id=>dbDo("readonly",s=>s.get("handle:"+id)).catch(()=>null);
 addEventListener("visibilitychange",()=>{if(saveTimer)writeCopy()});
-addEventListener("beforeunload",e=>{if(saveTimer)writeCopy();if(S.rev!==S.savedRev){e.preventDefault();e.returnValue=""}});
+addEventListener("beforeunload",e=>{if(saveTimer)writeCopy();if(S.rev!==S.savedRev&&S.rev!==S.phoneRev){e.preventDefault();e.returnValue=""}});
 
 /* ---------- files ---------- */
+function when(t){
+  if(!t)return "none yet";
+  const d=new Date(t),days=Math.round((new Date().setHours(0,0,0,0)-new Date(t).setHours(0,0,0,0))/864e5);
+  return (days===0?"today":days===1?"yesterday":d.toLocaleDateString([], {day:"numeric",month:"short"}))+" "+d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
+}
 function status(){
-  const dirty=S.rev!==S.savedRev,s=$("saveState");
-  s.textContent=dirty?"Changes only in this browser. Not saved to a file.":S.fileName?"Saved: "+S.fileName:"No changes";
+  const inFile=S.rev===S.savedRev,onPhone=S.rev===S.phoneRev,s=$("saveState"),store=phoneStore();
+  const name=S.fileName?(S.how==="sent"?"Sent: ":"Saved: ")+S.fileName:"No changes";
+  s.textContent=inFile?name:onPhone?"Saved on this phone":store?"Changes not saved yet. Press Save.":"Changes only in this browser. Not saved to a file.";
+  if(store||onPhone)s.textContent=s.textContent.replace(/\.?$/,". Last file: ")+when(S.lastFile);
+  const dirty=!inFile&&!onPhone;
   s.className=dirty?"dirty":"";
+  $("bSend").hidden=!phone();$("bSaveAs").hidden=store;
   document.title=(dirty?"* ":"")+S.doc.name+" - Tech tree editor";
   $("bUndo").disabled=!S.undo.length;$("bRedo").disabled=!S.redo.length;
 }
 function refresh(){
   if(!tabOf(S.tab))S.tab=S.doc.tabs[0].id;
   S.sel=new Set([...S.sel].filter(id=>card(id)&&card(id).tab===S.tab));
-  if(S.linking&&!card(S.linking.from))S.linking=null;
-  tabsBar();panel();banner();status();draw();
+    tabsBar();panel();banner();status();draw();
 }
 function setDoc(doc,fileName,dirty){
   S.doc=doc;S.rev=dirty?S.nextRev++:S.savedRev;S.fileName=fileName;S.undo=[];S.redo=[];S.views={};S.sel=new Set();S.tab=doc.tabs[0].id;
-  lastKey=null;hover=null;S.linking=null;S.sheet=false;refresh();fitStart();
+  lastKey=null;hover=null;S.linking=null;S.sheet=false;S.phoneRev=-1;S.lastFile=0;S.how="";refresh();fitStart();
 }
 const okToLeave=async()=>S.rev===S.savedRev||await ask("Unsaved changes","This tree has changes that are not saved to a file. Leave them?",["Leave them","Cancel"])==="Leave them";
-async function loadText(text,fileName,handle){
+async function loadText(text,fileName,handle,modified){
   let r;
   try{r=normalize(JSON.parse(text.replace(/^\uFEFF/,"")))}
   catch(e){toast("Could not open the file. "+(e instanceof SyntaxError?"It is not valid JSON.":e.message),true);return false}
@@ -1003,18 +1101,30 @@ async function loadText(text,fileName,handle){
   S.handle=handle;
   if(use==="Use browser copy")setDoc(other,fileName,true);
   else{setDoc(r.doc,fileName,false);if(other){S.undo.push({doc:other,rev:S.nextRev++});status()}}
-  writeCopy();
+  S.lastFile=Math.max(modified||0,kept?kept.lastFile||0:0);status();
+  keepHandle(r.doc.id,handle);writeCopy();
   if(r.notes.length)toast(`Opened. ${r.notes.length} bad link(s) were left out. ${r.notes[0]}`,true);
   return true;
 }
 const TYPES=[{description:"Tech tree",accept:{"application/json":[".json"]}}];
+// Detected from what the browser offers, never from its name.
+const phone=()=>matchMedia("(pointer:coarse)").matches;
+const hasPickers=()=>!!(window.showOpenFilePicker&&window.showSaveFilePicker);
+const phoneStore=()=>phone()&&!hasPickers(); // no file access on this phone: Save keeps the tree in the browser
+const pickInput=()=>{$("fileIn").value="";$("fileIn").click()};
 $("bOpen").onclick=async()=>{
   if(!await okToLeave())return;
-  if(!window.showOpenFilePicker||phone()){$("fileIn").value="";return $("fileIn").click()}
-  try{const [h]=await showOpenFilePicker({types:TYPES}),f=await h.getFile();await loadText(await f.text(),f.name,h)}
-  catch(e){if(e.name!=="AbortError")toast("Could not open: "+e.message,true)}
+  if(!window.showOpenFilePicker||phoneStore())return pickInput();
+  try{
+    // no file type filter on phones: they often label .json as plain text
+    const [h]=await showOpenFilePicker(phone()?{}:{types:TYPES}),f=await h.getFile();
+    await loadText(await f.text(),f.name,h,f.lastModified);
+  }catch(e){
+    if(e.name==="AbortError")return;
+    toast("Could not open: "+e.message,true);if(phone())pickInput();
+  }
 };
-$("fileIn").onchange=async()=>{const f=$("fileIn").files[0];if(f)await loadText(await f.text(),f.name,null)};
+$("fileIn").onchange=async()=>{const f=$("fileIn").files[0];if(f)await loadText(await f.text(),f.name,null,f.lastModified)};
 $("bNew").onclick=async()=>{if(await okToLeave()){S.handle=null;setDoc(newDoc(),"",false);writeCopy()}};
 function download(blob,name){
   const a=el("a",{href:URL.createObjectURL(blob),download:name});document.body.append(a);a.click();a.remove();
@@ -1022,7 +1132,6 @@ function download(blob,name){
 }
 const safeName=()=>S.doc.name.replace(/[^\p{L}\p{N} _-]/gu,"").trim()||"tree";
 let saving=false;
-const phone=()=>matchMedia("(pointer:coarse)").matches;
 // Phones: hand the file to the share sheet (Drive, mail, Files...). Android only shares text files, hence .txt there.
 function shareFile(text,name){
   if(!phone()||!navigator.canShare)return null;
@@ -1030,28 +1139,63 @@ function shareFile(text,name){
   const file=new File([text],android?name+".txt":name,{type:android?"text/plain":"application/json"});
   return navigator.canShare({files:[file]})?file:null;
 }
+const fileText=()=>JSON.stringify(S.doc,null,2);
+const fileName=()=>(S.fileName||safeName()+".json").replace(/\.json\.txt$/,".json");
+// Write, then read back. Only a finished, matching write counts.
+async function writeFile(h,text){
+  const rw={mode:"readwrite"};
+  if(h.queryPermission&&await h.queryPermission(rw)!=="granted"&&await h.requestPermission(rw)!=="granted")throw new Error("permission to change the file was refused");
+  const w=await h.createWritable();
+  try{await w.write(text);await w.close()}catch(e){if(w.abort)w.abort().catch(()=>{});throw e}
+  if(await (await h.getFile()).text()!==text)throw new Error("the file does not match what was written");
+}
+function madeFile(rev,name,how){S.savedRev=rev;S.fileName=name;S.how=how;S.lastFile=Date.now();writeCopy()}
+async function keepOnPhone(){
+  const before=S.phoneRev,rev=S.rev,text=JSON.stringify(S.doc);
+  navigator.storage?.persist?.().catch(()=>{});
+  S.phoneRev=rev;
+  const kept=await writeCopy()&&await readCopy(S.doc.id);
+  if(kept&&JSON.stringify(kept.doc)===text)return true;
+  S.phoneRev=before;toast("Could NOT store it on this phone. Press Send file.",true);return false;
+}
 async function save(as){
   if(saving)return;saving=true;
-  const rev=S.rev,text=JSON.stringify(S.doc,null,2),name=(S.fileName||safeName()+".json").replace(/\.json\.txt$/,".json");
+  const rev=S.rev,text=fileText(),name=fileName();
   try{
-    const shared=!as&&shareFile(text,name);
-    let done=false;
-    if(shared){
-      try{await navigator.share({files:[shared]});S.fileName=shared.name;toast("Shared "+shared.name+". Check that it arrived.");done=true}
-      catch(e){if(e.name==="AbortError")throw e} // closed the sheet: nothing saved; any other failure: download instead
-    }
-    if(!done&&window.showSaveFilePicker&&!phone()){
+    if(phoneStore()){
+      if(await keepOnPhone())toast("Saved on this phone.");
+    }else if(window.showSaveFilePicker){
       let h=as?null:S.handle;
-      if(!h)h=await showSaveFilePicker({suggestedName:name,types:TYPES});
-      const w=await h.createWritable();await w.write(text);await w.close();
-      S.handle=h;S.fileName=h.name;toast("Saved to "+h.name);
-    }else if(!done){
-      download(new Blob([text],{type:"application/json"}),name);S.fileName=name;toast("Downloaded "+name+" (look in your Downloads folder).");
+      if(!h)h=await showSaveFilePicker(phone()?{suggestedName:name}:{suggestedName:name,types:TYPES});
+      await writeFile(h,text);
+      S.handle=h;keepHandle(S.doc.id,h);madeFile(rev,h.name,"saved");toast("Saved to "+h.name);
+    }else{
+      download(new Blob([text],{type:"application/json"}),name);madeFile(rev,name,"saved");toast("Downloaded "+name+" (look in your Downloads folder).");
     }
-    S.savedRev=rev;writeCopy();
-  }catch(e){if(e.name!=="AbortError")toast("NOT saved: "+e.message,true)}
+  }catch(e){
+    if(e.name!=="AbortError"){
+      if(!phone())toast("NOT saved: "+e.message,true);
+      else if(await keepOnPhone())toast("Could not write the file ("+e.message+"). Saved on this phone instead. Use Send file to make a file.",true);
+    }
+  }
   saving=false;status();
 }
+// "Send file": the share sheet (Drive, mail, Files...) where it works, else a download.
+async function send(){
+  if(saving)return;saving=true;
+  const rev=S.rev,text=fileText(),name=fileName();
+  try{
+    const file=shareFile(text,name);
+    let shared=false;
+    if(file){
+      try{await navigator.share({files:[file]});shared=true;madeFile(rev,file.name,"sent");toast("Shared "+file.name+". Check that it arrived.")}
+      catch(e){if(e.name==="AbortError")throw e} // closed the sheet: no file made; any other failure: download instead
+    }
+    if(!shared){download(new Blob([text],{type:"application/json"}),name);madeFile(rev,name,"sent");toast("Downloaded "+name+" (look in your Downloads folder).")}
+  }catch(e){if(e.name!=="AbortError")toast("No file made: "+e.message,true)}
+  saving=false;status();
+}
+$("bSend").onclick=send;
 $("bSave").onclick=()=>save(false);$("bSaveAs").onclick=()=>save(true);
 
 /* ---------- export ---------- */
@@ -1146,7 +1290,11 @@ new ResizeObserver(()=>draw()).observe($("wrap"));
     // only if nothing was done while the browser copy was loading
     if(kept&&S.rev===S.savedRev&&!S.undo.length){
       setDoc(normalize(kept.doc).doc,kept.fileName||"",kept.dirty);
-      if(kept.dirty)toast("Restored your unsaved work from the browser copy.");
+      if(kept.onPhone)S.phoneRev=S.rev;
+      S.lastFile=kept.lastFile||0;S.how=kept.how||"";
+      S.handle=await readHandle(last)||null;status();
+      if(kept.onPhone&&kept.dirty)toast("Opened the tree saved on this phone.");
+      else if(kept.dirty)toast("Restored your unsaved work from the browser copy.");
     }
   }catch(e){}
   window.ready=true;

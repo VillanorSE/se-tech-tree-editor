@@ -5,11 +5,21 @@ Plan a research tree by hand, like a flow chart. One HTML file, on a computer or
 **Computer or phone:** open https://villanorse.github.io/se-tech-tree-editor/. You can also download `docs/index.html` and double-click it (Chrome or Edge). **Open** picks a tree file, **Save** (Ctrl+S) writes it.
 
 **Phone:** after the first visit the page also opens without a connection. Get the tree file onto the phone (for example through Google
-Drive), then ☰ > **Open**. **Save** opens the share sheet where that works, else it downloads the file; on Android
-the shared file is named `….json.txt`, which **Open** accepts.
+Drive), then ☰ > **Open** (`.json` or `.json.txt`).
 
-**Help** lists the touch, mouse and key actions. The browser keeps its own copy as you work, but a phone or browser can
-throw that away: only a saved file is safe.
+**Save on a phone** depends on the browser; **Help** says which way it uses.
+- **A, it can write files:** Save writes back into the file you opened, after one permission question, and reads it back
+  to check. If that fails it says so and keeps the tree on the phone.
+- **B, it cannot:** Save keeps the tree in the browser on the phone, and the page opens with it next time.
+
+**Send file** makes a file through the share sheet (on Android named `….json.txt`) or a download. The browser can lose
+its copy, so make one now and then; the status line shows when the last one was made.
+
+**Touch:** to move a card, hold it until it lifts, or tap it first and then just drag it. To set what a card needs, tap
+it, tap **Needs**, tap each thing it needs, then **Done**. **With a mouse** you can also drag a line from a card's top
+edge to what it needs, or from its bottom edge to what it leads to.
+
+**Help** lists all touch, mouse and key actions.
 
 **Cards:** kinds with "upgrade", "improve" or "bonus" in the name, and "other", draw as small squares; kinds with
 "drawing", "blueprint" or "special" as drafting cards; the rest as wide unlock cards. "Card shape" overrides it.
