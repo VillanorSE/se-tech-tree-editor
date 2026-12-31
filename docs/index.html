@@ -1,0 +1,1163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; worker-src 'self'; connect-src 'self'">
+<title>Tech tree editor</title>
+<style>
+:root{color-scheme:dark;--bg:#14160f;--panel:#22261b;--line:#444c34;--text:#d9d8c4;--dim:#96987f;--accent:#a8a45c;--warn:#d98a3d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:13px "Segoe UI",sans-serif}
+body{display:flex;flex-direction:column;accent-color:var(--accent)}
+button,input,select,textarea{font:inherit;color:var(--text);background:#181b12;border:1px solid var(--line);border-radius:2px;padding:4px 7px}
+button{background:#333a26;cursor:pointer}
+button:hover{background:#454e32}
+button.on{background:#5d6236;border-color:var(--accent)}
+:focus-visible,input:focus,textarea:focus,select:focus{outline:1px solid var(--accent)}
+::selection{background:#6b6f3a;color:#fff}
+.bar{display:flex;gap:5px;align-items:center;padding:5px 8px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.sp{flex:1}
+#saveState{padding:3px 9px;border-radius:2px;font-weight:600}
+#saveState.dirty{background:var(--warn);color:#1b1206}
+#tabs{display:flex;gap:2px;flex-wrap:wrap}
+#tabs button{padding:6px 18px;text-transform:uppercase;letter-spacing:1px;font-weight:600}
+#main{flex:1;display:flex;min-height:0}
+#wrap{flex:1;position:relative;min-width:0}
+canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#panel{width:330px;overflow-y:auto;background:var(--panel);border-left:1px solid var(--line);padding:10px}
+#panel label{display:block;margin:8px 0 2px;color:var(--dim)}
+#panel input:not([type=color]):not([type=file]),#panel select,#panel textarea{width:100%}
+textarea{resize:vertical}
+#panel textarea.note{min-height:170px}
+.row{display:flex;gap:6px;align-items:center}
+.row>*{flex:1;min-width:0}
+.sw{flex:0 0 22px!important;height:22px;padding:0}
+.lk{display:flex;gap:4px;margin:3px 0}
+.lk button:first-child{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#search{width:220px}
+#results{position:absolute;z-index:5;right:8px;top:4px;width:320px;max-height:60%;overflow:auto;background:var(--panel);border:1px solid var(--accent)}
+#results button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line)}
+#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:14px;background:#3a3f28;border:1px solid var(--accent);padding:8px 14px;max-width:80%;z-index:6}
+#toast.bad{background:#4a2a1c;border-color:var(--warn)}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--accent);max-width:640px;width:90%;max-height:85%}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{margin:0 0 10px;font-size:16px}
+dialog p{white-space:pre-wrap}
+dialog input[type=text],dialog textarea{width:100%}
+dialog label{display:block;margin:8px 0 2px;color:var(--dim)}
+dialog .btns{display:flex;gap:6px;justify-content:flex-end;margin-top:12px}
+[hidden]{display:none!important}
+.menu,#tabOps{display:contents}
+#bMenu,#sheetHead{display:none}
+#banner{position:absolute;left:8px;right:8px;top:8px;z-index:4;background:#4a4f2c;border:1px solid var(--accent);padding:6px 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#banner span{flex:1;min-width:140px}
+canvas#cv{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* phones */
+body.compact{height:100dvh}
+body.compact button,body.compact select,body.compact input,body.compact textarea{font-size:16px;min-height:44px}
+body.compact button{min-width:44px;touch-action:manipulation}
+body.compact .bar{padding:3px 6px;flex-wrap:nowrap;gap:4px}
+body.compact #tabs{flex:1;min-width:0;flex-wrap:nowrap;overflow-x:auto}
+body.compact #tabs button{padding:4px 10px;white-space:nowrap}
+body.compact #bar2 .sp{display:none}
+body.compact #bMenu{display:block}
+body.compact .menu{display:none}
+body.compact.menuOpen .menu{display:grid;grid-template-columns:1fr 1fr;gap:6px;align-content:start;position:fixed;right:0;top:50px;width:min(360px,100vw);max-height:calc(100dvh - 54px);overflow:auto;z-index:20;background:var(--panel);border:1px solid var(--accent);padding:8px}
+body.compact .menu .sp{display:none}
+body.compact .menu #search,body.compact .menu #results,body.compact .menu #tabOps{grid-column:1/-1;width:100%}
+body.compact .menu #tabOps{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+body.compact #results{position:static;max-height:240px}
+body.compact #saveState{font-size:11px;line-height:1.2;white-space:normal;text-align:center;flex:1;min-width:0;padding:3px 4px}
+body.compact #panel{position:fixed;left:0;right:0;bottom:var(--kb,0px);width:auto;max-height:calc(var(--vvh,100dvh) * .55);z-index:10;border-left:0;border-top:2px solid var(--accent);border-radius:12px 12px 0 0;padding:0 12px calc(12px + env(safe-area-inset-bottom));overscroll-behavior:contain;display:none}
+body.compact.sheet #panel{display:block}
+body.compact.sheet.typing #panel{max-height:calc(var(--vvh,100dvh) - 8px)}
+body.compact #sheetHead{display:flex;position:sticky;top:0;background:var(--panel);padding:6px 0;gap:8px;align-items:center;z-index:1}
+body.compact #sheetHead b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.compact #panel textarea.note{min-height:96px}
+body.compact .row{flex-wrap:wrap}
+body.compact .sw{flex:0 0 44px!important;height:44px}
+body.compact #toast{bottom:auto;top:8px;width:90%}
+body.compact dialog{width:94vw;max-width:94vw;max-height:90dvh}
+body.compact dialog .btns{flex-wrap:wrap}
+body.compact #banner span{flex-basis:100%}
+/* sideways: one row of bars */
+@media (orientation:landscape) and (max-height:500px){
+  body.compact{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  body.compact #main{grid-column:1/-1}
+  body.compact #saveState{flex:0 0 110px}
+}
+</style>
+</head>
+<body>
+<div class="bar" id="bar1">
+  <button id="bUndo" title="Ctrl+Z">Undo</button><button id="bRedo" title="Ctrl+Y">Redo</button>
+  <button id="bLink" title="Select a card, press this, then press the other card">Link</button>
+  <span id="saveState"></span>
+  <button id="bSave" title="Ctrl+S">Save</button>
+  <div class="menu" id="menu">
+    <button id="bOpen">Open</button><button id="bNew">New</button><button id="bSaveAs" title="Always a new file">Save as</button>
+    <button id="bNeeds" title="Dragging from a card edge makes a needs link">Link: needs</button><button id="bExcl" title="Dragging from a card edge makes an excludes link (or hold Alt)">Link: excludes</button>
+    <button id="bFit">Fit all</button><button id="bTiers">Tier lines</button>
+    <span class="sp"></span>
+    <input id="search" type="text" placeholder="Search name or note">
+    <button id="bCheck">Check</button><button id="bPng">Export PNG</button><button id="bMd">Export list</button><button id="bSettings">Settings</button><button id="bHelp">Help</button>
+  </div>
+  <button id="bMenu" aria-label="Menu">☰</button>
+</div>
+<div class="bar" id="bar2">
+  <div id="tabs"></div><button id="tAdd">+ Tab</button>
+  <span class="sp"></span>
+  <div id="tabOps"><button id="tLeft">Move tab left</button><button id="tRight">Move tab right</button><button id="tRen">Rename tab</button><button id="tDel">Delete tab</button></div>
+</div>
+<div id="main">
+  <div id="wrap"><canvas id="cv"></canvas><div id="banner" hidden></div><div id="results" hidden></div><div id="toast" hidden></div></div>
+  <div id="panel"></div>
+</div>
+<input id="fileIn" type="file" accept=".json,.txt,application/json,text/plain" hidden>
+<dialog id="dlg"></dialog>
+<script>
+"use strict";
+// Everything from a tree file is shown with textContent, .value or canvas text, never as HTML.
+const W=220,H=120,GRID=20,TH=220,VERSION=1;
+const STATES=["idea","decided","built"];
+const SWATCHES=["","#6f7a3c","#8a8457","#7d6a45","#8c4a32","#a37b2c","#5f6b62","#77736a"];
+const $=id=>document.getElementById(id);
+const cv=$("cv"),ctx=cv.getContext("2d");
+const uid=p=>p+"_"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const copy=o=>Array.isArray(o)?o.map(copy):o&&typeof o==="object"?Object.fromEntries(Object.entries(o).map(([k,v])=>[k,copy(v)])):o;
+const snap=v=>Math.round(v/GRID)*GRID;
+function el(tag,props,...kids){const e=document.createElement(tag);Object.assign(e,props||{});e.append(...kids);return e}
+
+function newDoc(){
+  return {formatVersion:VERSION,id:uid("tree"),name:"New tree",author:"",editedAt:new Date().toISOString(),
+    settings:{kinds:["core upgrade","new blocks","special block with drawings","other"],
+      owners:["Shared","Army","Navy","Air Force","Intelligence"],tiers:["Tier 1","Tier 2","Tier 3"]},
+    tabs:["Land","Naval","Air","Industry"].map(n=>({id:uid("tab"),name:n,tierLines:true})),cards:[],links:[]};
+}
+
+// S.doc is the tree; rev tells whether it differs from what is in the file.
+const S={doc:newDoc(),rev:0,savedRev:0,nextRev:1,undo:[],redo:[],tab:null,sel:new Set(),linkType:"needs",linking:null,sheet:false,views:{},handle:null,fileName:""};
+let drag=null,hover=null,clip=null,mouse={x:0,y:0},lastKey=null,lastLinkDelete=0;
+
+const card=id=>S.doc.cards.find(c=>c.id===id);
+const tabOf=id=>S.doc.tabs.find(t=>t.id===id);
+const curTab=()=>tabOf(S.tab)||S.doc.tabs[0];
+const tabCards=(t=S.tab)=>S.doc.cards.filter(c=>c.tab===t);
+const parents=id=>S.doc.links.filter(l=>l.type==="needs"&&l.to===id).map(l=>l.from);
+const title=c=>c.name.trim()||"(no name)";
+const view=()=>S.views[S.tab]||(S.views[S.tab]={x:60,y:40,z:1});
+
+/* ---------- loading ---------- */
+function normalize(raw){
+  if(!raw||typeof raw!=="object"||!Array.isArray(raw.tabs)||!Array.isArray(raw.cards))throw new Error("This is not a tech tree file.");
+  if(Number(raw.formatVersion)>VERSION)throw new Error("This file was made by a newer version of the editor.");
+  const str=(v,d="")=>typeof v==="string"?v:typeof v==="number"?String(v):d;
+  const num=(v,d)=>v!==null&&v!==""&&Number.isFinite(Number(v))?Number(v):d;
+  const list=(v,d)=>Array.isArray(v)?v.map(x=>str(x)).filter(x=>x.trim()):d;
+  const base=newDoc(),seen=new Set(),notes=[];
+  const id=(v,p)=>{let i=str(v);if(!i||seen.has(i))i=uid(p);seen.add(i);return i};
+  const rs=raw.settings||{};
+  const doc={formatVersion:VERSION,id:str(raw.id)||base.id,name:str(raw.name,"Tree"),author:str(raw.author),editedAt:str(raw.editedAt),
+    settings:{kinds:list(rs.kinds,base.settings.kinds),owners:list(rs.owners,base.settings.owners),tiers:list(rs.tiers,base.settings.tiers)},
+    tabs:[],cards:[],links:[]};
+  for(const t of raw.tabs)if(t)doc.tabs.push({id:id(t.id,"tab"),name:str(t.name,"Tab"),tierLines:!!t.tierLines});
+  if(!doc.tabs.length)doc.tabs.push({id:uid("tab"),name:"Tab",tierLines:false});
+  const tabIds=new Set(doc.tabs.map(t=>t.id));
+  for(const c of raw.cards){
+    if(!c)continue;
+    doc.cards.push({id:id(c.id,"card"),tab:tabIds.has(c.tab)?c.tab:doc.tabs[0].id,x:num(c.x,0),y:num(c.y,0),name:str(c.name),note:str(c.note),
+      kind:str(c.kind),cost:num(c.cost,null),tier:str(c.tier),owner:str(c.owner),blocks:list(c.blocks,[]),stats:list(c.stats,[]),
+      state:STATES.includes(c.state)?c.state:"idea",color:/^#[0-9a-f]{6}$/i.test(c.color)?c.color:"",
+      requires:c.requires==="any"?"any":"all",size:c.size==="wide"||c.size==="small"?c.size:"",
+      picture:/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(c.picture)?c.picture:""});
+  }
+  const keep=S.doc;S.doc=doc;
+  try{
+    for(const l of Array.isArray(raw.links)?raw.links:[]){
+      if(!l)continue;
+      const type=l.type==="excludes"?"excludes":"needs";
+      const why=linkProblem(l.from,l.to,type);
+      if(why)notes.push(why);else doc.links.push({id:id(l.id,"link"),type,from:l.from,to:l.to});
+    }
+  }finally{S.doc=keep}
+  return {doc,notes};
+}
+
+/* ---------- changes, undo ---------- */
+const state=()=>({doc:copy(S.doc),rev:S.rev});
+function pushUndo(s){S.undo.push(s);if(S.undo.length>200)S.undo.shift();S.redo=[]}
+function touched(){S.rev=S.nextRev++;S.doc.editedAt=new Date().toISOString();autosave();status()}
+// key groups typing in one field into a single undo step
+function change(fn,key){
+  if(!key||key!==lastKey)pushUndo(state());
+  lastKey=key||null;fn();touched();draw();
+}
+function step(from,to){
+  if(drag||!from.length)return;
+  to.push(state());const s=from.pop();S.doc=s.doc;S.rev=s.rev;lastKey=null;
+  autosave();refresh();
+}
+const undo=()=>step(S.undo,S.redo),redo=()=>step(S.redo,S.undo);
+
+/* ---------- links ---------- */
+function reaches(a,b){ // is b somewhere below a through "needs" links?
+  const todo=[a],seen=new Set();
+  while(todo.length){const x=todo.pop();if(x===b)return true;if(seen.has(x))continue;seen.add(x);
+    for(const l of S.doc.links)if(l.type==="needs"&&l.from===x)todo.push(l.to)}
+  return false;
+}
+function linkProblem(from,to,type){
+  const a=card(from),b=card(to);
+  if(!a||!b)return "A link pointed at a card that does not exist.";
+  if(a===b)return "A card cannot be linked to itself.";
+  const same=S.doc.links.find(l=>(l.from===from&&l.to===to)||(l.from===to&&l.to===from));
+  if(same)return `"${title(a)}" and "${title(b)}" are already linked. Delete that link first.`;
+  if(type==="needs"&&reaches(to,from))return `That would make a loop: "${title(a)}" already needs "${title(b)}", directly or through other cards.`;
+  return "";
+}
+function addLink(from,to,type){
+  const why=linkProblem(from,to,type);
+  if(why){toast(why,true);return false}
+  change(()=>S.doc.links.push({id:uid("link"),type,from,to}));panel();return true;
+}
+function removeLink(id){
+  change(()=>S.doc.links=S.doc.links.filter(l=>l.id!==id));panel();
+  lastLinkDelete=Date.now();toast("Link removed. Ctrl+Z brings it back.");
+}
+
+// "Link" button: select a card, press Link, press the other card. Works across tabs.
+function startLink(){
+  if(S.linking)return endLink();
+  if(S.sel.size!==1)return toast("Select one card first, then press Link.",true);
+  S.linking={from:[...S.sel][0],type:S.linkType};S.sheet=false;closeMenu();panel();banner();draw();
+}
+function banner(){
+  const b=$("banner"),L=S.linking;b.textContent="";b.hidden=!L;$("bLink").classList.toggle("on",!!L);
+  if(!L)return;
+  const name=title(card(L.from));
+  const swap=el("button",{id:"bSwap",textContent:L.type==="needs"?'Make it "excludes"':'Make it "needs"'});
+  swap.onclick=()=>{L.type=L.type==="needs"?"excludes":"needs";banner()};
+  const stop=el("button",{textContent:"Cancel"});stop.onclick=endLink;
+  b.append(el("span",{textContent:L.type==="needs"?`Press the card that needs "${name}".`:`Press the card that excludes "${name}".`}),swap,stop);
+}
+function endLink(){S.linking=null;banner();draw()}
+function finishLink(id){
+  if(id!==S.linking.from&&addLink(S.linking.from,id,S.linking.type)){endLink();toast("Linked.")}
+}
+
+/* ---------- drawing ---------- */
+const pics=new Map();
+function picture(src){
+  let i=pics.get(src);
+  if(!i){i=new Image();i.onload=()=>draw();i.src=src;pics.set(src,i)}
+  return i;
+}
+function fitText(c,t,w){
+  if(c.measureText(t).width<=w)return t;
+  while(t&&c.measureText(t+"…").width>w)t=t.slice(0,-1);
+  return t+"…";
+}
+function wrap2(c,t,w){
+  const words=t.split(/\s+/),out=[""];
+  for(let i=0;i<words.length;i++){
+    const n=out[out.length-1]?out[out.length-1]+" "+words[i]:words[i];
+    if(c.measureText(n).width<=w||!out[out.length-1])out[out.length-1]=n;
+    else if(out.length<2)out.push(words[i]);
+    else{out[1]+=" "+words.slice(i).join(" ");break}
+  }
+  return out.map(l=>fitText(c,l,w));
+}
+// A card sits in a W x H slot at (x,y). Its shape inside the slot depends on the kind, unless the card says otherwise.
+const look=k=>/drawing|blueprint|special/i.test(k.kind)?"drawing":/upgrade|improve|bonus|^other$/i.test(k.kind)?"upgrade":"block";
+const isSmall=k=>k.size?k.size==="small":look(k)==="upgrade";
+const box=k=>isSmall(k)?{x:k.x+56,y:k.y+6,w:108,h:108}:{x:k.x,y:k.y+6,w:W,h:108};
+// Our own placeholder art, as SVG path data on a 100 x 60 field.
+const ART={
+  block:new Path2D("M50 6 L80 20 L50 34 L20 20 Z M20 20 V42 L50 56 V34 M80 20 V42 L50 56 M38 14 L68 28 V34 M33 33 v8 l8 4 v-8 z"),
+  upgrade:new Path2D("M28 30 L50 10 L72 30 M28 44 L50 24 L72 44 M28 58 L50 38 L72 58"),
+  drawing:new Path2D("M8 30 H92 M50 2 V58 M32 30 a18 18 0 1 0 36 0 a18 18 0 1 0 -36 0 M42 30 a8 8 0 1 0 16 0 a8 8 0 1 0 -16 0 M18 18 H32 M18 42 H32 M18 18 V42 M68 22 L86 26 V34 L68 38 M8 6 V54 M5 6 H11 M5 54 H11 M37 17 L27 7 H16"),
+};
+function rr(c,x,y,w,h,r){c.beginPath();c.roundRect(x,y,w,h,r)}
+// Every link on a tab becomes polylines and/or stubs; used for drawing and clicking.
+function geometry(tab){
+  const paths=[],stubs=[],count={};
+  const stub=(c,side,text,l,other)=>{
+    const k=c.id+side,n=count[k]=(count[k]||0)+1;
+    const r=side==="in"?{x:c.x,y:c.y-20*n-4,w:W,h:18}:side==="out"?{x:c.x,y:c.y+H+6+20*(n-1),w:W,h:18}:{x:c.x+W+6,y:c.y+20*(n-1),w:150,h:18};
+    stubs.push({...r,text,link:l,other,excl:l.type==="excludes"});
+  };
+  for(const l of S.doc.links){
+    const a=card(l.from),b=card(l.to);
+    if(a.tab!==tab&&b.tab!==tab)continue;
+    if(a.tab!==b.tab){
+      const here=a.tab===tab?a:b,there=here===a?b:a,where=`${title(there)} (${tabOf(there.tab).name})`;
+      if(l.type==="excludes")stub(here,"side","✕ "+where,l,there.id);
+      else if(here===b)stub(b,"in","▲ needs "+where,l,there.id);
+      else stub(a,"out","▼ leads to "+where,l,there.id);
+      continue;
+    }
+    let p;
+    const A=box(a),B=box(b),sameRow=Math.abs(a.y-b.y)<H*.75;
+    if(sameRow&&(A.x+A.w<B.x||B.x+B.w<A.x)){ // side by side: a straight side link
+      const right=A.x<B.x,x1=right?A.x+A.w:A.x,x2=right?B.x:B.x+B.w,y1=A.y+A.h/2,y2=B.y+B.h/2,mx=(x1+x2)/2;
+      p=[[x1,y1],[mx,y1],[mx,y2],[x2,y2]];
+    }else{
+      const ax=A.x+A.w/2,ab=A.y+A.h,bx=B.x+B.w/2,bt=B.y;
+      if(bt>=ab+20){const my=bt-Math.min(30,(bt-ab)/2);p=[[ax,ab],[ax,my],[bx,my],[bx,bt]]}
+      else if(l.type==="excludes"){const [t,d]=A.y<=B.y?[A,B]:[B,A],x1=t.x+t.w/2,x2=d.x+d.w/2,my=(t.y+t.h+d.y)/2;p=[[x1,t.y+t.h],[x1,my],[x2,my],[x2,d.y]]}
+      else{const low=ab+16,high=bt-16,mx=Math.abs(a.x-b.x)>W?(Math.max(a.x,b.x)+Math.min(a.x,b.x)+W)/2:Math.max(a.x,b.x)+W+20;
+        p=[[ax,ab],[ax,low],[mx,low],[mx,high],[bx,high],[bx,bt]]}
+    }
+    paths.push({p,link:l,child:b});
+  }
+  return {paths,stubs};
+}
+function drawScene(c,tab,area,exporting){
+  const t=tabOf(tab),tiers=S.doc.settings.tiers,z=c.getTransform().a;
+  c.lineJoin="miter";c.textBaseline="middle";
+  c.strokeStyle="#1d2116";c.lineWidth=1;
+  if(!exporting&&z>0.4){
+    c.beginPath();
+    for(let x=Math.floor(area.x/40)*40;x<area.x+area.w;x+=40){c.moveTo(x,area.y);c.lineTo(x,area.y+area.h)}
+    for(let y=Math.floor(area.y/40)*40;y<area.y+area.h;y+=40){c.moveTo(area.x,y);c.lineTo(area.x+area.w,y)}
+    c.stroke();
+  }
+  if(t.tierLines){
+    tiers.forEach((n,i)=>{
+      c.fillStyle=i%2?"rgba(150,160,100,.035)":"rgba(150,160,100,.085)";c.fillRect(area.x,i*TH,area.w,TH);
+      c.fillStyle="#a8a67c";c.font="600 17px Consolas, Menlo, monospace";c.textAlign="left";c.fillText(fitText(c,n.toUpperCase(),150),area.x+10,i*TH+20);
+    });
+  }
+  const g=geometry(tab);
+  const line=p=>{c.beginPath();p.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke()};
+  // thick two-tone connectors; all outlines first so that forks join cleanly
+  c.lineCap="square";c.strokeStyle="#080905";c.lineWidth=11;
+  for(const q of g.paths)line(q.p);
+  for(const {p,link,child} of [...g.paths].sort((a,b)=>(a.link.type==="excludes")-(b.link.type==="excludes"))){
+    const ex=link.type==="excludes",hot=!exporting&&hover&&hover.link===link;
+    const any=!ex&&child.requires==="any"&&parents(child.id).length>1;
+    c.lineCap="square";c.strokeStyle=hot?"#f0e68c":ex?"#a4522f":"#8b8f7c";c.lineWidth=7;line(p);
+    c.lineCap="butt";c.strokeStyle=ex?"#4a2316":"#4c5040";c.lineWidth=2;c.setLineDash(any||ex?[7,6]:[]);line(p);c.setLineDash([]);
+  }
+  c.lineCap="butt";
+  for(const {p,link} of g.paths){ // side links need an arrow to show which way they go
+    const [ax,ay]=p[p.length-2],[x,y]=p[p.length-1];
+    if(link.type==="needs"&&ay===y&&Math.abs(x-ax)>8){
+      const d=Math.sign(x-ax);c.fillStyle="#d8d8b8";c.beginPath();c.moveTo(x-d,y);c.lineTo(x-d*11,y-7);c.lineTo(x-d*11,y+7);c.fill();
+    }
+  }
+  for(const k of tabCards(tab))drawCard(c,k,!exporting&&S.sel.has(k.id));
+  c.textAlign="center";
+  for(const {p,link,child} of g.paths){ // labels on top of cards and lines
+    if(link.type==="excludes"){
+      const m=Math.floor(p.length/2),x=(p[m-1][0]+p[m][0])/2,y=(p[m-1][1]+p[m][1])/2;
+      // choose one: two arrows pointing away from each other
+      c.fillStyle="#1a0e08";c.strokeStyle="#d0703f";c.lineWidth=2;rr(c,x-27,y-11,54,22,5);c.fill();c.stroke();
+      c.fillStyle="#f0b48a";c.beginPath();c.moveTo(x-23,y);c.lineTo(x-14,y-6);c.lineTo(x-14,y+6);c.moveTo(x+23,y);c.lineTo(x+14,y-6);c.lineTo(x+14,y+6);c.fill();
+      c.font="700 11px Segoe UI, sans-serif";c.fillText("OR",x,y+1);
+    }else if(parents(child.id).length>1){
+      const B=box(child),x=B.x+B.w/2+30,y=B.y-13;
+      c.fillStyle="#1d2015";c.strokeStyle="#8b8f7c";c.lineWidth=1;rr(c,x-19,y-9,38,18,4);c.fill();c.stroke();
+      c.fillStyle="#e4dc8c";c.font="700 11px Segoe UI, sans-serif";c.fillText(child.requires==="any"?"ANY":"ALL",x,y+1);
+    }
+  }
+  c.textAlign="left";c.font="11px Segoe UI";
+  for(const s of g.stubs){
+    c.fillStyle=s.excl?"#4a2316":"#2e3322";c.fillRect(s.x,s.y,s.w,s.h);
+    c.strokeStyle=s.excl?"#c4603a":"#8a8f60";c.lineWidth=1;c.strokeRect(s.x,s.y,s.w,s.h);
+    c.fillStyle="#d9d8c4";c.fillText(fitText(c,s.text,s.w-10),s.x+5,s.y+10);
+  }
+}
+function drawCard(c,k,selected){
+  const B=box(k),{x,y,w,h}=B,small=isSmall(k),type=look(k),drawing=type==="drawing";
+  const face={idea:["#777b6c","#4a4e42"],decided:["#8f8a5a","#57522f"],built:["#c2ae6c","#776731"]}[k.state];
+  // frame: dark outline, bevel, then the face
+  c.fillStyle="#0a0b07";rr(c,x-2,y-2,w+4,h+4,11);c.fill();
+  const bevel=c.createLinearGradient(0,y,0,y+h);bevel.addColorStop(0,"#d3d2bb");bevel.addColorStop(.5,"#77796a");bevel.addColorStop(1,"#3b3d32");
+  c.fillStyle=bevel;rr(c,x,y,w,h,9);c.fill();
+  const fill=c.createLinearGradient(0,y,0,y+h);
+  fill.addColorStop(0,drawing?"#2f4a3c":face[0]);fill.addColorStop(1,drawing?"#182a22":face[1]);
+  c.save();rr(c,x+4,y+4,w-8,h-8,6);c.fillStyle=fill;c.fill();c.clip();
+  if(drawing){ // drafting paper
+    c.strokeStyle="rgba(190,225,190,.13)";c.lineWidth=1;c.beginPath();
+    for(let i=x+12;i<x+w;i+=12){c.moveTo(i,y);c.lineTo(i,y+h)}
+    for(let j=y+12;j<y+h;j+=12){c.moveTo(x,j);c.lineTo(x+w,j)}
+    c.stroke();
+  }else{ // slanted brushed stripes
+    c.strokeStyle="rgba(255,255,230,.07)";c.lineWidth=9;c.beginPath();
+    for(let i=x-h;i<x+w;i+=24){c.moveTo(i,y+h);c.lineTo(i+h,y)}
+    c.stroke();
+  }
+  // picture or placeholder
+  const img=k.picture&&picture(k.picture),top=y+(small?5:8),ih=small?66:h-13,iw=w-10;
+  if(img&&img.complete&&img.naturalWidth){
+    const s=Math.min(iw/img.naturalWidth,ih/img.naturalHeight),dw=img.naturalWidth*s,dh=img.naturalHeight*s;
+    c.drawImage(img,x+(w-dw)/2,top+(ih-dh)/2,dw,dh);
+  }else{
+    const s=small?.82:1.25;
+    c.save();c.translate(x+w/2-50*s,top+(small?33:ih/2+7)-30*s);c.scale(s,s);
+    c.lineJoin="round";c.lineWidth=type==="upgrade"?6:drawing?1.4:2.6;
+    c.strokeStyle=drawing?"#cfe6c8":type==="upgrade"?"#e0a648":"#22251b";c.stroke(ART[type]);c.restore();
+  }
+  // name plate: across the top of a wide card, along the bottom of a square
+  c.font=`600 ${small?11.5:14}px Segoe UI, sans-serif`;c.textAlign=small?"center":"left";c.textBaseline="middle";
+  const lines=wrap2(c,title(k),w-(small?12:20)),lh=small?13:16,ph=lines.length*lh+5,py=small?y+h-4-ph:y+4;
+  c.fillStyle="rgba(8,10,5,.66)";c.fillRect(x+4,py,w-8,ph);
+  c.fillStyle="#f4f2dc";lines.forEach((l,i)=>c.fillText(l,small?x+w/2:x+10,py+3+lh/2+i*lh));
+  if(k.color){c.fillStyle=k.color;c.fillRect(x+4,y+4,5,h-8)}
+  // state corner: green built, amber decided
+  if(k.state!=="idea"){c.fillStyle=k.state==="built"?"#3fae3f":"#e0a030";c.beginPath();c.moveTo(x+w-4,y+h-4);c.lineTo(x+w-22,y+h-4);c.lineTo(x+w-4,y+h-22);c.fill()}
+  c.restore();
+  if(k.cost!==null){ // cost badge
+    c.font="700 11px Segoe UI, sans-serif";const t=String(k.cost),bw=c.measureText(t).width+12,bx=x+w-bw+4,by=y-6;
+    c.fillStyle="#14160d";c.strokeStyle="#c9b36a";c.lineWidth=1;rr(c,bx,by,bw,17,8);c.fill();c.stroke();
+    c.fillStyle="#f0dc90";c.textAlign="center";c.fillText(t,bx+bw/2,by+9);
+  }
+  if(small&&type==="upgrade"){ // improvement mark
+    c.fillStyle="#f0a23c";c.strokeStyle="#201305";c.lineWidth=2;c.beginPath();
+    for(const [i,[px,py2]] of [[15,8],[23,17],[18,17],[18,24],[12,24],[12,17],[7,17]].entries())i?c.lineTo(x+px,y+py2):c.moveTo(x+px,y+py2);
+    c.closePath();c.stroke();c.fill();
+  }
+  if(drawing)for(const [px,py2] of [[x+3,y+3],[x+w-3,y+3],[x+3,y+h-3],[x+w-3,y+h-3]]){ // rivets
+    c.fillStyle="#1b1208";c.beginPath();c.arc(px,py2,5,0,7);c.fill();c.fillStyle="#b08a5c";c.beginPath();c.arc(px,py2,3,0,7);c.fill();
+  }
+  if(selected){c.strokeStyle="#fff08a";c.lineWidth=3;rr(c,x-4,y-4,w+8,h+8,12);c.stroke()}
+}
+function draw(){
+  if(!tabOf(S.tab))S.tab=S.doc.tabs[0].id; // the open tab was just deleted or undone
+  const d=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight,v=view();
+  if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
+  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle="#171a11";ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.setTransform(d*v.z,0,0,d*v.z,d*v.x,d*v.y);
+  drawScene(ctx,S.tab,{x:-v.x/v.z,y:-v.y/v.z,w:w/v.z,h:h/v.z},false);
+  if(hover&&hover.card&&!drag){
+    const k=hover.card;ctx.fillStyle="#f0e68c";
+    const B=box(k);
+    for(const [x,y] of [[B.x+B.w/2,B.y],[B.x+B.w/2,B.y+B.h],[B.x,B.y+B.h/2],[B.x+B.w,B.y+B.h/2]]){ctx.beginPath();ctx.arc(x,y,5,0,7);ctx.fill()}
+  }
+  if(drag&&drag.mode==="link"){
+    const k=card(drag.from);ctx.strokeStyle=drag.type==="excludes"?"#c4603a":"#f0e68c";ctx.lineWidth=2;ctx.setLineDash([6,4]);
+    ctx.beginPath();ctx.moveTo(k.x+W/2,k.y+H/2);ctx.lineTo(mouse.x,mouse.y);ctx.stroke();ctx.setLineDash([]);
+  }
+  if(drag&&drag.mode==="box"){
+    ctx.strokeStyle="#f0e68c";ctx.lineWidth=1/v.z;ctx.strokeRect(drag.start.x,drag.start.y,mouse.x-drag.start.x,mouse.y-drag.start.y);
+  }
+  if(!tabCards().length){
+    ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle="#96987f";ctx.font="15px Segoe UI";ctx.textAlign="center";
+    ctx.fillText("Double-click to add a card",w/2,h/2);
+  }
+}
+function bounds(tab){
+  const g=geometry(tab),pts=[];
+  for(const k of tabCards(tab))pts.push([k.x,k.y],[k.x+W,k.y+H]);
+  for(const s of g.stubs)pts.push([s.x,s.y],[s.x+s.w,s.y+s.h]);
+  for(const p of g.paths)pts.push(...p.p);
+  if(!pts.length)return null;
+  const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+  let x=Math.min(...xs),y=Math.min(...ys),r=Math.max(...xs),b=Math.max(...ys);
+  if(tabOf(tab).tierLines){x-=170;y=Math.min(y,0);b=Math.max(b,S.doc.settings.tiers.length*TH)}
+  return {x:x-30,y:y-30,w:r-x+60,h:b-y+60};
+}
+function fit(){
+  const b=bounds(S.tab),v=view();
+  if(!b){Object.assign(v,{x:60,y:40,z:1});return draw()}
+  v.z=Math.max(.1,Math.min(1.25,cv.clientWidth/b.w,cv.clientHeight/b.h));
+  v.x=(cv.clientWidth-b.w*v.z)/2-b.x*v.z;v.y=(cv.clientHeight-b.h*v.z)/2-b.y*v.z;draw();
+}
+
+// First view of a tab: on a phone, do not zoom out so far that names become unreadable.
+function fitStart(){
+  fit();
+  const v=view(),cs=tabCards();
+  if(cs.length&&v.z<.65&&document.body.classList.contains("compact")){
+    v.z=.65;v.x=14-Math.min(...cs.map(c=>c.x))*v.z;v.y=44-Math.min(...cs.map(c=>c.y))*v.z;draw();
+  }
+}
+
+/* ---------- mouse ---------- */
+function world(e){const r=cv.getBoundingClientRect(),v=view();return {x:(e.clientX-r.left-v.x)/v.z,y:(e.clientY-r.top-v.y)/v.z}}
+function hit(p){
+  const g=geometry(S.tab),z=view().z,inside=(r,w,h,m)=>p.x>=r.x-m&&p.x<=r.x+w+m&&p.y>=r.y-m&&p.y<=r.y+h+m;
+  const s=g.stubs.find(s=>inside(s,s.w,s.h,0));
+  if(s)return {stub:s};
+  const cs=tabCards();
+  for(let i=cs.length-1;i>=0;i--){
+    const k=cs[i],B=box(k),m=Math.min(28,10/z);
+    if(inside(B,B.w,B.h,5/z))return {card:k,edge:!(p.x>B.x+m&&p.x<B.x+B.w-m&&p.y>B.y+m&&p.y<B.y+B.h-m)};
+  }
+  for(const {p:pts,link} of g.paths)for(let i=1;i<pts.length;i++){
+    const [ax,ay]=pts[i-1],[bx,by]=pts[i],dx=bx-ax,dy=by-ay;
+    const t=Math.max(0,Math.min(1,((p.x-ax)*dx+(p.y-ay)*dy)/(dx*dx+dy*dy||1)));
+    if(Math.hypot(p.x-ax-t*dx,p.y-ay-t*dy)<=Math.max(6,(touchUsed?16:6)/z))return {link};
+  }
+  return {};
+}
+// Touch: one finger pans, two pinch, tap selects, long-press adds a card or picks one up to move.
+const touches=new Map();let touchUsed=false,press=null;
+const startMove=(k,p,client)=>({mode:"move",start:p,client,before:state(),moved:false,id:k.id,
+  orig:[...S.sel].map(card).map(c=>({c,x:c.x,y:c.y,tier:c.tier}))});
+function touchDown(e){
+  e.preventDefault();document.activeElement.blur();$("results").hidden=true;closeMenu();lastKey=null;
+  cv.setPointerCapture(e.pointerId);touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  clearTimeout(press);
+  if(touches.size===2){cancelDrag();const [a,b]=[...touches.values()];drag={mode:"pinch",d:Math.hypot(a.x-b.x,a.y-b.y)||1,x:(a.x+b.x)/2,y:(a.y+b.y)/2,v:{...view()}};return}
+  if(touches.size>2)return;
+  const p=mouse=world(e),h=hit(p),client={x:e.clientX,y:e.clientY},v=view();
+  drag={mode:"tap",h,p,client,vx:v.x,vy:v.y};
+  press=setTimeout(()=>{
+    if(!drag||drag.mode!=="tap"||S.linking)return;
+    if(h.card){
+      if(!S.sel.has(h.card.id))S.sel=new Set([h.card.id]);
+      S.sheet=false;panel();drag=startMove(h.card,p,client);drag.held=true;
+    }else if(!h.link&&!h.stub){drag={mode:"dead"};addCard(p.x-W/2,p.y-H/2,true)}
+    else return;
+    navigator.vibrate&&navigator.vibrate(30);draw();
+  },450);
+}
+function touchMove(e){
+  if(!touches.has(e.pointerId)||!drag)return;
+  touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  const v=view();
+  if(drag.mode==="pinch"){
+    const [a,b]=[...touches.values()];if(!b)return;
+    const r=cv.getBoundingClientRect(),z=Math.max(.1,Math.min(2.5,drag.v.z*Math.hypot(a.x-b.x,a.y-b.y)/drag.d));
+    v.z=z;v.x=(a.x+b.x)/2-r.left-(drag.x-r.left-drag.v.x)*z/drag.v.z;v.y=(a.y+b.y)/2-r.top-(drag.y-r.top-drag.v.y)*z/drag.v.z;
+  }else if(drag.mode==="tap"||drag.mode==="pan"){
+    if(drag.mode==="tap"){if(!far(e,drag.client,10))return;clearTimeout(press);drag.mode="pan"}
+    v.x=drag.vx+e.clientX-drag.client.x;v.y=drag.vy+e.clientY-drag.client.y;
+  }else if(drag.mode==="move")moveCards(e,world(e));
+  draw();
+}
+function touchUp(e){
+  if(!touches.delete(e.pointerId))return;
+  clearTimeout(press);
+  const d=drag;if(!d)return;
+  if(touches.size){if(d.mode!=="dead"){cancelDrag();drag={mode:"dead"}}return}
+  drag=null;
+  if(d.mode==="move"){
+    if(d.moved&&d.orig.some(o=>o.c.x!==o.x||o.c.y!==o.y)){pushUndo(d.before);touched()}
+    else S.sheet=true;
+    panel();
+  }else if(d.mode==="tap")tap(d.h);
+  draw();
+}
+async function tap(h){
+  if(S.linking){
+    if(h.card)finishLink(h.card.id);
+    else if(h.stub)jump(h.stub.other);
+    return;
+  }
+  if(h.stub)jump(h.stub.other);
+  else if(h.card){S.sel=new Set([h.card.id]);S.sheet=true;panel();showAboveSheet(h.card);draw()}
+  else if(h.link){
+    const a=card(h.link.from),b=card(h.link.to);
+    if(await ask("Delete link?",h.link.type==="excludes"?`"${title(a)}" and "${title(b)}" will no longer exclude each other.`:`"${title(b)}" will no longer need "${title(a)}".`,["Delete","Cancel"])==="Delete")removeLink(h.link.id);
+  }else{S.sel.clear();S.sheet=false;panel();draw()}
+}
+function showAboveSheet(k){
+  if(!document.body.classList.contains("compact"))return;
+  const v=view(),r=cv.getBoundingClientRect(),free=$("panel").getBoundingClientRect().top-r.top;
+  const top=v.y+k.y*v.z,left=v.x+k.x*v.z;
+  if(top+H*v.z>free-8||top<0)v.y+=Math.max(8,(free-H*v.z)/2)-top;
+  if(left<0||left+W*v.z>r.width)v.x+=(r.width-W*v.z)/2-left;
+}
+function moveCards(e,p){
+  if(!drag.moved&&!far(e,drag.client,drag.held?8:4))return;
+  drag.moved=true;
+  for(const o of drag.orig){o.c.x=snap(o.x+p.x-drag.start.x);o.c.y=snap(o.y+p.y-drag.start.y);if(curTab().tierLines)o.c.tier=tierAt(o.c.y)}
+}
+cv.addEventListener("contextmenu",e=>{if(touchUsed)e.preventDefault()});
+cv.addEventListener("pointerdown",e=>{
+  touchUsed=e.pointerType==="touch";
+  if(touchUsed)return touchDown(e);
+  if(drag||e.button===2)return;
+  e.preventDefault();closeMenu();document.activeElement.blur();$("results").hidden=true;lastKey=null;
+  cv.setPointerCapture(e.pointerId);
+  const p=mouse=world(e),v=view(),h=hit(p),client={x:e.clientX,y:e.clientY};
+  if(e.button===1||(!h.card&&!h.link&&!h.stub&&!e.shiftKey)){drag={mode:"pan",client,vx:v.x,vy:v.y,moved:false};return}
+  if(S.linking&&h.card){finishLink(h.card.id);return}
+  if(h.stub){jump(h.stub.other);return}
+  S.sheet=true;
+  if(h.card){
+    const k=h.card;
+    if(e.shiftKey){S.sel.has(k.id)?S.sel.delete(k.id):S.sel.add(k.id);panel();return draw()}
+    if(h.edge){drag={mode:"link",from:k.id,type:e.altKey?"excludes":S.linkType};return draw()}
+    if(!S.sel.has(k.id)){S.sel=new Set([k.id]);panel()}
+    drag=startMove(k,p,client);
+    return draw();
+  }
+  if(h.link){drag={mode:"click",link:h.link.id,client};return}
+  drag={mode:"box",start:p,base:new Set(S.sel)};
+});
+const far=(e,c,n=4)=>Math.hypot(e.clientX-c.x,e.clientY-c.y)>n;
+cv.addEventListener("pointermove",e=>{
+  if(e.pointerType==="touch")return touchMove(e);
+  const p=mouse=world(e);
+  if(!drag){
+    const h=hit(p);hover=h;
+    cv.style.cursor=h.card?(h.edge?"crosshair":"move"):h.link||h.stub?"pointer":"default";
+    return draw();
+  }
+  if(drag.mode==="pan"){
+    if(far(e,drag.client))drag.moved=true;
+    const v=view();v.x=drag.vx+e.clientX-drag.client.x;v.y=drag.vy+e.clientY-drag.client.y;
+  }else if(drag.mode==="move")moveCards(e,p);
+  draw();
+});
+cv.addEventListener("pointerup",e=>{
+  if(e.pointerType==="touch")return touchUp(e);
+  const d=drag;if(!d)return;drag=null;
+  const p=mouse=world(e);
+  if(d.mode==="pan"&&!d.moved){if(S.sel.size){S.sel.clear();panel()}}
+  else if(d.mode==="move"){
+    if(d.moved&&d.orig.some(o=>o.c.x!==o.x||o.c.y!==o.y)){pushUndo(d.before);touched();panel()}
+    else if(!d.moved){S.sel=new Set([d.id]);panel()}
+  }else if(d.mode==="link"){
+    const h=hit(p);
+    if(h.card&&h.card.id!==d.from)addLink(d.from,h.card.id,d.type);
+    else if(h.card){S.sel=new Set([d.from]);panel()}
+  }else if(d.mode==="click"){if(!far(e,d.client))removeLink(d.link)}
+  else if(d.mode==="box"){
+    const x1=Math.min(d.start.x,p.x),x2=Math.max(d.start.x,p.x),y1=Math.min(d.start.y,p.y),y2=Math.max(d.start.y,p.y);
+    S.sel=new Set(d.base);
+    for(const k of tabCards())if(k.x<x2&&k.x+W>x1&&k.y<y2&&k.y+H>y1)S.sel.add(k.id);
+    panel();
+  }
+  draw();
+});
+function cancelDrag(){
+  if(!drag)return;
+  if(drag.mode==="move")for(const o of drag.orig)Object.assign(o.c,{x:o.x,y:o.y,tier:o.tier});
+  drag=null;draw();
+}
+cv.addEventListener("pointercancel",e=>{touches.delete(e.pointerId);clearTimeout(press);cancelDrag()});
+cv.addEventListener("dblclick",e=>{
+  if(touchUsed)return;
+  const p=world(e),h=hit(p);
+  if(h.card){const n=$("f_name");if(n){n.focus();n.select()}return}
+  if(!h.link&&!h.stub&&Date.now()-lastLinkDelete>600)addCard(p.x-W/2,p.y-H/2);
+});
+cv.addEventListener("wheel",e=>{
+  e.preventDefault();
+  const v=view(),r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+  const z=Math.max(.1,Math.min(2.5,v.z*Math.exp(-e.deltaY*.0015)));
+  v.x=mx-(mx-v.x)*z/v.z;v.y=my-(my-v.y)*z/v.z;v.z=z;draw();
+},{passive:false});
+
+/* ---------- cards ---------- */
+const tierAt=y=>S.doc.settings.tiers[Math.floor((y+H/2)/TH)]||"";
+function addCard(x,y,byTouch){
+  const t=curTab(),k={id:uid("card"),tab:t.id,x:snap(x),y:snap(y),name:"",note:"",kind:S.doc.settings.kinds.find(n=>look({kind:n})==="block")||S.doc.settings.kinds[0]||"",cost:null,
+    tier:"",owner:"",blocks:[],stats:[],state:"idea",color:"",requires:"all",size:"",picture:""};
+  if(t.tierLines)k.tier=tierAt(k.y);
+  change(()=>S.doc.cards.push(k));S.sel=new Set([k.id]);S.sheet=true;panel();draw();
+  if(byTouch){showAboveSheet(k);draw()}else $("f_name").focus();
+}
+function deleteSel(){
+  if(!S.sel.size)return;
+  change(()=>{S.doc.cards=S.doc.cards.filter(c=>!S.sel.has(c.id));S.doc.links=S.doc.links.filter(l=>!S.sel.has(l.from)&&!S.sel.has(l.to))});
+  S.sel.clear();panel();draw();
+}
+function copySel(){
+  if(!S.sel.size)return;
+  clip={cards:copy([...S.sel].map(card)),links:copy(S.doc.links.filter(l=>S.sel.has(l.from)&&S.sel.has(l.to)))};
+  toast(`Copied ${clip.cards.length} card(s).`);
+}
+function paste(){
+  if(!clip)return;
+  const minX=Math.min(...clip.cards.map(c=>c.x)),minY=Math.min(...clip.cards.map(c=>c.y));
+  const dx=snap(mouse.x-minX),dy=snap(mouse.y-minY),ids=new Map(),t=curTab();
+  change(()=>{
+    for(const c of clip.cards){
+      const n={...copy(c),id:uid("card"),tab:t.id,x:c.x+dx,y:c.y+dy};
+      if(t.tierLines)n.tier=tierAt(n.y);
+      ids.set(c.id,n.id);S.doc.cards.push(n);
+    }
+    for(const l of clip.links)S.doc.links.push({id:uid("link"),type:l.type,from:ids.get(l.from),to:ids.get(l.to)});
+  });
+  S.sel=new Set(ids.values());panel();draw();
+}
+function jump(id){
+  const k=card(id);if(!k)return;
+  S.tab=k.tab;S.sel=new Set([id]);S.sheet=!S.linking;closeMenu();
+  const v=view();v.z=Math.max(v.z,.8);v.x=cv.clientWidth/2-(k.x+W/2)*v.z;v.y=cv.clientHeight/2-(k.y+H/2)*v.z;
+  drag=null;hover=null;refresh();
+}
+
+/* ---------- side panel ---------- */
+function panel(){
+  const P=$("panel"),sel=[...S.sel].map(card).filter(Boolean),scroll=sel[0]&&P.dataset.card===sel[0].id?P.scrollTop:0;
+  P.textContent="";P.dataset.card=sel[0]?sel[0].id:"";
+  document.body.classList.toggle("sheet",S.sheet&&sel.length===1);
+  if(sel.length!==1){
+    P.append(el("p",{textContent:sel.length?`${sel.length} cards selected. Drag one to move them all, Ctrl+C / Ctrl+V to copy, Delete to remove.`:"Select a card to edit it. Double-click empty space to add one."}),
+      el("p",{textContent:`${S.doc.name}${S.doc.author?" by "+S.doc.author:""}`}));
+    return;
+  }
+  const k=sel[0];
+  const close=el("button",{textContent:"Close",id:"sheetClose"});close.onclick=()=>{document.activeElement.blur();S.sheet=false;panel();draw()};
+  const link=el("button",{textContent:"Link",id:"sheetLink"});link.onclick=startLink;
+  P.append(el("div",{id:"sheetHead"},el("b",{textContent:title(k)}),link,close));
+  queueMicrotask(()=>P.scrollTop=scroll);
+  const set=(prop,val,key)=>{change(()=>card(k.id)[prop]=val,key);};
+  const field=(label,node)=>{P.append(el("label",{textContent:label}),node);return node};
+  const text=(label,prop,node,parse)=>{
+    node.id="f_"+prop;node.value=Array.isArray(k[prop])?k[prop].join("\n"):k[prop]??"";
+    node.oninput=()=>set(prop,parse?parse(node.value):node.value,k.id+prop);
+    node.onblur=()=>lastKey=null;
+    return field(label,node);
+  };
+  const select=(prop,options,cur,fn)=>{
+    const s=el("select",{id:"f_"+prop});
+    if(!options.includes(cur))options=[cur,...options];
+    for(const o of options)s.append(el("option",{value:o,textContent:o||"(none)"}));
+    s.value=cur;s.onchange=()=>{fn(s.value);panel()};return s;
+  };
+  text("Name","name",el("input",{type:"text"}));
+  text("What it does","note",el("textarea",{className:"note"}));
+  field("Kind",select("kind",S.doc.settings.kinds,k.kind,v=>set("kind",v)));
+  text("Cost in points","cost",el("input",{type:"number",min:0}),v=>v===""?null:Number(v));
+  field("Tier or year",select("tier",["",...S.doc.settings.tiers],k.tier,v=>change(()=>{
+    const c=card(k.id),i=S.doc.settings.tiers.indexOf(v);c.tier=v;
+    if(tabOf(c.tab).tierLines&&i>=0)c.y=i*TH+60;
+  })));
+  const shape=select("size",["","wide","small"],k.size,v=>set("size",v));
+  for(const o of shape.options)o.textContent={"":"by kind",wide:"wide card (unlock)",small:"small square (improvement)"}[o.value];
+  field("Card shape",shape);
+  const owners=el("datalist",{id:"owners"});for(const o of S.doc.settings.owners)owners.append(el("option",{value:o}));
+  const own=text("Belongs to (pick or type)","owner",el("input",{type:"text"}));own.setAttribute("list","owners");P.append(owners);
+  text("Blocks it unlocks (one per line)","blocks",el("textarea",{rows:4}),v=>v.split("\n").filter(x=>x.trim()));
+  text("Stat changes (one per line)","stats",el("textarea",{rows:3,placeholder:"Top speed +5%"}),v=>v.split("\n").filter(x=>x.trim()));
+  field("State",select("state",STATES,k.state,v=>set("state",v)));
+  const sw=el("div",{className:"row"});
+  for(const col of SWATCHES){
+    const b=el("button",{className:"sw"+(k.color===col?" on":""),title:col||"no color",textContent:col?"":"–"});
+    if(col)b.style.background=col;if(k.color===col)b.style.outline="2px solid #f0e68c";
+    b.onclick=()=>{set("color",col);panel()};sw.append(b);
+  }
+  const custom=el("input",{type:"color",value:k.color||"#6f7a3c",className:"sw",title:"other color"});
+  custom.onchange=()=>{set("color",custom.value);panel()};sw.append(custom);
+  field("Color",sw);
+  const file=el("input",{type:"file",accept:"image/*",id:"f_picture"});
+  file.onchange=()=>addPicture(k.id,file.files[0]);
+  field("Picture",file);
+  if(k.picture){const b=el("button",{textContent:"Remove picture"});b.onclick=()=>{set("picture","");panel()};P.append(b)}
+
+  if(parents(k.id).length>1)field("This card needs",select("requires",["all","any"],k.requires,v=>set("requires",v)));
+  P.append(el("label",{textContent:"Links (click a name to go there)"}));
+  for(const l of S.doc.links.filter(l=>l.from===k.id||l.to===k.id)){
+    const o=card(l.from===k.id?l.to:l.from);
+    const what=l.type==="excludes"?"Excludes":l.to===k.id?"Needs":"Leads to";
+    const go=el("button",{textContent:`${what}: ${title(o)} (${tabOf(o.tab).name})`});go.onclick=()=>jump(o.id);
+    const x=el("button",{textContent:"✕",title:"Delete link"});x.onclick=()=>removeLink(l.id);
+    P.append(el("div",{className:"lk"},go,x));
+  }
+  const type=el("select",{id:"addType"},el("option",{value:"needs",textContent:"This card needs…"}),el("option",{value:"excludes",textContent:"This card excludes…"}));
+  const other=el("select",{id:"addOther"},el("option",{value:"",textContent:"Add a link (also to another tab)"}));
+  for(const t of S.doc.tabs){
+    const g=el("optgroup",{label:t.name});
+    for(const c of tabCards(t.id))if(c!==k)g.append(el("option",{value:c.id,textContent:title(c)}));
+    if(g.children.length)other.append(g);
+  }
+  other.onchange=()=>{if(other.value&&!addLink(other.value,k.id,type.value))other.value=""};
+  P.append(type,other);
+  const del=el("button",{textContent:"Delete card",id:"delCard"});del.style.marginTop="14px";
+  del.onclick=async()=>{if(await ask("Delete card?",`Delete "${title(card(k.id))}"? Undo brings it back.`,["Delete","Cancel"])==="Delete"){S.sel=new Set([k.id]);deleteSel()}};
+  P.append(del);
+}
+function addPicture(id,file){
+  if(!file)return;
+  const url=URL.createObjectURL(file),img=new Image();
+  img.onload=()=>{
+    const s=Math.min(1,440/img.width,220/img.height),c=el("canvas",{width:Math.max(1,Math.round(img.width*s)),height:Math.max(1,Math.round(img.height*s))});
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
+    if(card(id)){change(()=>card(id).picture=c.toDataURL("image/webp",.85));panel()}
+  };
+  img.onerror=()=>{URL.revokeObjectURL(url);toast("That file could not be read as a picture.",true)};
+  img.src=url;
+}
+
+/* ---------- tabs ---------- */
+function tabsBar(){
+  const T=$("tabs");T.textContent="";
+  for(const t of S.doc.tabs){
+    const b=el("button",{textContent:t.name,className:t.id===S.tab?"on":"",title:"Double-click to rename"});
+    b.onclick=()=>{if(S.tab!==t.id){S.tab=t.id;S.sel.clear();S.sheet=false;hover=null;const first=!S.views[t.id];refresh();if(first)fitStart()}};
+    b.ondblclick=renameTab;T.append(b);
+  }
+  $("bTiers").classList.toggle("on",curTab().tierLines);
+}
+async function renameTab(){
+  const t=curTab(),name=await askText("Rename tab",t.name);
+  if(name&&name.trim()){change(()=>tabOf(t.id).name=name.trim());refresh()}
+}
+$("tRen").onclick=renameTab;
+$("tAdd").onclick=async()=>{
+  const name=await askText("Name of the new tab","");
+  if(name&&name.trim()){const t={id:uid("tab"),name:name.trim(),tierLines:true};change(()=>S.doc.tabs.push(t));S.tab=t.id;S.sel.clear();refresh()}
+};
+function moveTab(d){
+  const i=S.doc.tabs.indexOf(curTab()),j=i+d;
+  if(j<0||j>=S.doc.tabs.length)return;
+  change(()=>{const a=S.doc.tabs;[a[i],a[j]]=[a[j],a[i]]});tabsBar();
+}
+$("tLeft").onclick=()=>moveTab(-1);$("tRight").onclick=()=>moveTab(1);
+$("tDel").onclick=async()=>{
+  if(S.doc.tabs.length<2)return toast("A tree needs at least one tab.",true);
+  const t=curTab(),n=tabCards(t.id).length;
+  if(await ask("Delete tab",`Delete the tab "${t.name}" and its ${n} card(s)? Ctrl+Z brings it back.`,["Delete","Cancel"])!=="Delete")return;
+  change(()=>{
+    const gone=new Set(tabCards(t.id).map(c=>c.id));
+    S.doc.tabs=S.doc.tabs.filter(x=>x.id!==t.id);S.doc.cards=S.doc.cards.filter(c=>!gone.has(c.id));
+    S.doc.links=S.doc.links.filter(l=>!gone.has(l.from)&&!gone.has(l.to));
+  });
+  refresh();
+};
+
+/* ---------- dialogs ---------- */
+function toast(msg,bad){
+  const t=$("toast");t.textContent=msg;t.className=bad?"bad":"";t.hidden=false;
+  clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.hidden=true,bad?7000:3000);
+}
+function modal(head,body,buttons){
+  const d=$("dlg");if(d.open)d.close();d.textContent="";cancelDrag();
+  return new Promise(done=>{
+    const row=el("div",{className:"btns"});
+    const finish=v=>{d.onclose=null;d.close();done(v)};
+    for(const b of buttons){const e=el("button",{textContent:b});e.onclick=()=>finish(b);row.append(e)}
+    d.append(el("h2",{textContent:head}),...body,row);
+    d.onclose=()=>done(null);
+    d.onkeydown=e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT"){e.preventDefault();finish(buttons[0])}};
+    d.showModal();
+  });
+}
+const ask=(head,msg,buttons)=>modal(head,[el("p",{textContent:msg})],buttons);
+async function askText(head,value){
+  const i=el("input",{type:"text",value});
+  const p=modal(head,[i],["OK","Cancel"]);i.focus();i.select();
+  return await p==="OK"?i.value:null;
+}
+$("bSettings").onclick=async()=>{
+  const s=S.doc.settings;
+  const name=el("input",{type:"text",value:S.doc.name}),author=el("input",{type:"text",value:S.doc.author});
+  const areas=["kinds","owners","tiers"].map(k=>el("textarea",{rows:5,value:s[k].join("\n"),id:"set_"+k}));
+  const L=t=>el("label",{textContent:t});
+  if(await modal("Settings",[L("Tree name"),name,L("Author"),author,L("Kinds (one per line)"),areas[0],L("Belongs to (one per line)"),areas[1],
+      L("Tiers or years, top to bottom (one per line)"),areas[2]],["OK","Cancel"])!=="OK")return;
+  const [kinds,owners,tiers]=areas.map(a=>a.value.split("\n").map(x=>x.trim()).filter(Boolean));
+  change(()=>{
+    const st=S.doc.settings;
+    // a renamed line keeps its cards
+    for(const [prop,oldList,newList] of [["kind",st.kinds,kinds],["owner",st.owners,owners],["tier",st.tiers,tiers]]){
+      if(oldList.length!==newList.length)continue;
+      const map=new Map();
+      oldList.forEach((o,i)=>{if(!newList.includes(o)&&!oldList.includes(newList[i]))map.set(o,newList[i])});
+      for(const c of S.doc.cards)if(map.has(c[prop]))c[prop]=map.get(c[prop]);
+    }
+    S.doc.settings={kinds,owners,tiers};S.doc.name=name.value.trim()||"Tree";S.doc.author=author.value.trim();
+  });
+  refresh();
+};
+$("bHelp").onclick=()=>ask("Help",[
+  'CARDS. A wide card unlocks blocks. A small square with an orange arrow improves something. A green drafting card with rivets is a special block with drawings. The kind decides the shape; "Card shape" overrides it.',
+  "State: grey is an idea, olive with an amber corner is decided, gold with a green corner is built. The round badge is the cost.",
+  "LINES. A grey line runs from a card to what it unlocks. ALL or ANY shows how several parents count (dashed means any). A red line marked OR means choose one.",
+  "PHONE",
+  "Drag one finger to move around, pinch to zoom, tap a card to edit it.",
+  "Hold on empty space to add a card. Hold a card, then drag, to move it.",
+  'Link: tap a card, tap "Link", tap the other card (you may switch tab first). Tap a line to delete it.',
+  "Save sends the file to the share sheet, or downloads it. The menu button (three lines) holds everything else.",
+  "COMPUTER",
+  "Add a card: double-click empty space. Move: drag the middle of a card.",
+  "Select several: Shift+click, or hold Shift and drag a box. Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+A, Delete.",
+  'Link: drag from the edge of one card onto another ("Link: excludes" or Alt for choose-one), or use the Link button. Click a line to delete it.',
+  "Zoom: mouse wheel. Undo / redo: Ctrl+Z / Ctrl+Y. Save: Ctrl+S.",
+  "SAVING. While tier lines are on, a card takes the tier of the band you drop it in. The browser keeps its own copy while you work. Save to a file to keep or share your tree."
+].join("\n\n"),["Close"]);
+
+/* ---------- check ---------- */
+// Can this card be taken without taking both sides of an excludes pair? null = gave up.
+function obtainable(id){
+  const ex=new Map();
+  for(const l of S.doc.links)if(l.type==="excludes")for(const [a,b] of [[l.from,l.to],[l.to,l.from]])ex.set(a,[...(ex.get(a)||[]),b]);
+  let budget=20000;
+  const solve=(goals,have)=>{
+    if(--budget<0)return null;
+    if(!goals.length)return true;
+    const [g,...rest]=goals;
+    if(have.has(g))return solve(rest,have);
+    if((ex.get(g)||[]).some(x=>have.has(x)))return false;
+    const next=new Set(have).add(g),ps=parents(g);
+    if(card(g).requires!=="any"||ps.length<2)return solve([...ps,...rest],next);
+    let unsure=false;
+    for(const p of ps){const r=solve([p,...rest],next);if(r)return true;if(r===null){unsure=true;break}}
+    return unsure?null:false;
+  };
+  return solve([id],new Set());
+}
+function check(){
+  const out=[];
+  for(const c of S.doc.cards){
+    const miss=[!c.name.trim()&&"no name",!c.note.trim()&&"no note"].filter(Boolean);
+    if(miss.length)out.push({id:c.id,msg:miss.join(" and ")});
+    const r=obtainable(c.id);
+    if(r===false)out.push({id:c.id,msg:"nobody can reach it: it needs both sides of an \"excludes\" pair"});
+    if(r===null)out.push({id:c.id,msg:"too many choices to check"});
+  }
+  return out;
+}
+$("bCheck").onclick=()=>{
+  const list=el("div");
+  for(const t of S.doc.tabs){
+    const cs=tabCards(t.id);
+    list.append(el("div",{textContent:`${t.name}: ${cs.length} card(s), total cost ${cs.reduce((a,c)=>a+(c.cost||0),0)} points`}));
+  }
+  const probs=check();
+  list.append(el("p",{textContent:probs.length?`${probs.length} thing(s) to look at (click to go there):`:"No problems found."}));
+  for(const p of probs){
+    const c=card(p.id),b=el("button",{textContent:`${title(c)} (${tabOf(c.tab).name}): ${p.msg}`});
+    b.style.cssText="display:block;width:100%;text-align:left";
+    b.onclick=()=>{$("dlg").close();jump(p.id)};list.append(b);
+  }
+  modal("Check",[list],["Close"]);
+};
+
+/* ---------- search ---------- */
+function searchHits(){
+  const q=$("search").value.trim().toLowerCase();
+  return q?S.doc.cards.filter(c=>c.name.toLowerCase().includes(q)||c.note.toLowerCase().includes(q))
+    .sort((a,b)=>b.name.toLowerCase().includes(q)-a.name.toLowerCase().includes(q)):[];
+}
+$("search").oninput=()=>{
+  const R=$("results"),hits=searchHits();R.textContent="";R.hidden=!$("search").value.trim();
+  if(!hits.length)R.append(el("button",{textContent:"Nothing found"}));
+  for(const c of hits){const b=el("button",{textContent:`${title(c)}, ${tabOf(c.tab).name}`});b.onclick=()=>{R.hidden=true;jump(c.id)};R.append(b)}
+};
+$("search").onkeydown=e=>{
+  if(e.key==="Enter"){const h=searchHits()[0];if(h){$("results").hidden=true;jump(h.id)}}
+  if(e.key==="Escape"){$("results").hidden=true}
+};
+
+/* ---------- browser copy (IndexedDB) ---------- */
+let dbp=null,saveTimer=null,dbWarned=false;
+function db(){
+  return dbp||(dbp=new Promise((ok,no)=>{
+    const r=indexedDB.open("tech-tree-editor",1);
+    r.onupgradeneeded=()=>r.result.createObjectStore("s");
+    r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);
+  }));
+}
+async function dbDo(mode,fn){
+  const d=await db();
+  return new Promise((ok,no)=>{
+    const tx=d.transaction("s",mode),r=fn(tx.objectStore("s"));
+    tx.oncomplete=()=>ok(r.result);tx.onerror=tx.onabort=()=>no(tx.error);
+  });
+}
+async function writeCopy(){
+  clearTimeout(saveTimer);saveTimer=null;
+  const rec={doc:copy(S.doc),dirty:S.rev!==S.savedRev,fileName:S.fileName};
+  try{await dbDo("readwrite",s=>{s.put(rec,"doc:"+rec.doc.id);return s.put(rec.doc.id,"last")})}
+  catch(e){if(!dbWarned){dbWarned=true;toast("The browser could not keep its safety copy. Save to a file often.",true)}}
+}
+function autosave(){clearTimeout(saveTimer);saveTimer=setTimeout(writeCopy,150)}
+addEventListener("pagehide",()=>{if(saveTimer)writeCopy()});
+const readCopy=id=>dbDo("readonly",s=>s.get("doc:"+id)).catch(()=>null);
+addEventListener("visibilitychange",()=>{if(saveTimer)writeCopy()});
+addEventListener("beforeunload",e=>{if(saveTimer)writeCopy();if(S.rev!==S.savedRev){e.preventDefault();e.returnValue=""}});
+
+/* ---------- files ---------- */
+function status(){
+  const dirty=S.rev!==S.savedRev,s=$("saveState");
+  s.textContent=dirty?"Changes only in this browser. Not saved to a file.":S.fileName?"Saved: "+S.fileName:"No changes";
+  s.className=dirty?"dirty":"";
+  document.title=(dirty?"* ":"")+S.doc.name+" - Tech tree editor";
+  $("bUndo").disabled=!S.undo.length;$("bRedo").disabled=!S.redo.length;
+}
+function refresh(){
+  if(!tabOf(S.tab))S.tab=S.doc.tabs[0].id;
+  S.sel=new Set([...S.sel].filter(id=>card(id)&&card(id).tab===S.tab));
+  if(S.linking&&!card(S.linking.from))S.linking=null;
+  tabsBar();panel();banner();status();draw();
+}
+function setDoc(doc,fileName,dirty){
+  S.doc=doc;S.rev=dirty?S.nextRev++:S.savedRev;S.fileName=fileName;S.undo=[];S.redo=[];S.views={};S.sel=new Set();S.tab=doc.tabs[0].id;
+  lastKey=null;hover=null;S.linking=null;S.sheet=false;refresh();fitStart();
+}
+const okToLeave=async()=>S.rev===S.savedRev||await ask("Unsaved changes","This tree has changes that are not saved to a file. Leave them?",["Leave them","Cancel"])==="Leave them";
+async function loadText(text,fileName,handle){
+  let r;
+  try{r=normalize(JSON.parse(text.replace(/^\uFEFF/,"")))}
+  catch(e){toast("Could not open the file. "+(e instanceof SyntaxError?"It is not valid JSON.":e.message),true);return false}
+  if(saveTimer)await writeCopy();
+  const kept=await readCopy(r.doc.id);
+  let use="file",other=null;
+  if(kept&&kept.dirty&&kept.doc.editedAt>r.doc.editedAt){
+    try{other=normalize(kept.doc).doc}catch(e){}
+    if(other){
+      use=await ask("Newer copy in the browser",`The browser has unsaved work on this tree that is newer than the file.\n\nBrowser copy: ${new Date(other.editedAt).toLocaleString()}\nFile: ${r.doc.editedAt?new Date(r.doc.editedAt).toLocaleString():"no date"}`,["Use browser copy","Use the file"]);
+      if(use===null)return false;
+    }
+  }
+  S.handle=handle;
+  if(use==="Use browser copy")setDoc(other,fileName,true);
+  else{setDoc(r.doc,fileName,false);if(other){S.undo.push({doc:other,rev:S.nextRev++});status()}}
+  writeCopy();
+  if(r.notes.length)toast(`Opened. ${r.notes.length} bad link(s) were left out. ${r.notes[0]}`,true);
+  return true;
+}
+const TYPES=[{description:"Tech tree",accept:{"application/json":[".json"]}}];
+$("bOpen").onclick=async()=>{
+  if(!await okToLeave())return;
+  if(!window.showOpenFilePicker||phone()){$("fileIn").value="";return $("fileIn").click()}
+  try{const [h]=await showOpenFilePicker({types:TYPES}),f=await h.getFile();await loadText(await f.text(),f.name,h)}
+  catch(e){if(e.name!=="AbortError")toast("Could not open: "+e.message,true)}
+};
+$("fileIn").onchange=async()=>{const f=$("fileIn").files[0];if(f)await loadText(await f.text(),f.name,null)};
+$("bNew").onclick=async()=>{if(await okToLeave()){S.handle=null;setDoc(newDoc(),"",false);writeCopy()}};
+function download(blob,name){
+  const a=el("a",{href:URL.createObjectURL(blob),download:name});document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+}
+const safeName=()=>S.doc.name.replace(/[^\p{L}\p{N} _-]/gu,"").trim()||"tree";
+let saving=false;
+const phone=()=>matchMedia("(pointer:coarse)").matches;
+// Phones: hand the file to the share sheet (Drive, mail, Files...). Android only shares text files, hence .txt there.
+function shareFile(text,name){
+  if(!phone()||!navigator.canShare)return null;
+  const android=/Android/i.test(navigator.userAgent);
+  const file=new File([text],android?name+".txt":name,{type:android?"text/plain":"application/json"});
+  return navigator.canShare({files:[file]})?file:null;
+}
+async function save(as){
+  if(saving)return;saving=true;
+  const rev=S.rev,text=JSON.stringify(S.doc,null,2),name=(S.fileName||safeName()+".json").replace(/\.json\.txt$/,".json");
+  try{
+    const shared=!as&&shareFile(text,name);
+    let done=false;
+    if(shared){
+      try{await navigator.share({files:[shared]});S.fileName=shared.name;toast("Shared "+shared.name+". Check that it arrived.");done=true}
+      catch(e){if(e.name==="AbortError")throw e} // closed the sheet: nothing saved; any other failure: download instead
+    }
+    if(!done&&window.showSaveFilePicker&&!phone()){
+      let h=as?null:S.handle;
+      if(!h)h=await showSaveFilePicker({suggestedName:name,types:TYPES});
+      const w=await h.createWritable();await w.write(text);await w.close();
+      S.handle=h;S.fileName=h.name;toast("Saved to "+h.name);
+    }else if(!done){
+      download(new Blob([text],{type:"application/json"}),name);S.fileName=name;toast("Downloaded "+name+" (look in your Downloads folder).");
+    }
+    S.savedRev=rev;writeCopy();
+  }catch(e){if(e.name!=="AbortError")toast("NOT saved: "+e.message,true)}
+  saving=false;status();
+}
+$("bSave").onclick=()=>save(false);$("bSaveAs").onclick=()=>save(true);
+
+/* ---------- export ---------- */
+async function exportPng(){
+  const b=bounds(S.tab);if(!b)return toast("This tab is empty.",true);
+  await Promise.all(tabCards().filter(c=>c.picture).map(c=>picture(c.picture).decode().catch(()=>{})));
+  const scale=Math.min(1.5,16000/b.w,16000/b.h,Math.sqrt(60e6/(b.w*(b.h+50))));
+  const c=el("canvas",{width:Math.ceil(b.w*scale),height:Math.ceil((b.h+50)*scale)}),g=c.getContext("2d");
+  g.fillStyle="#171a11";g.fillRect(0,0,c.width,c.height);
+  g.setTransform(scale,0,0,scale,-b.x*scale,(50-b.y)*scale);
+  drawScene(g,S.tab,b,true);
+  g.fillStyle="#e8e6d0";g.font="700 22px Segoe UI";g.textAlign="left";g.textBaseline="middle";
+  g.fillText(`${S.doc.name}: ${curTab().name}`,b.x+16,b.y-22);
+  const name=`${safeName()} - ${curTab().name.replace(/[^\p{L}\p{N} _-]/gu,"")}.png`;
+  c.toBlob(blob=>blob?download(blob,name):toast("The picture was too big to make.",true));
+}
+function markdown(){
+  const flat=s=>s.replace(/\s*\n\s*/g," ");
+  const out=[`# ${flat(S.doc.name)}`,""];
+  if(S.doc.author)out.push(`By ${flat(S.doc.author)}`,"");
+  const tiers=S.doc.settings.tiers,rank=c=>{const i=tiers.indexOf(c.tier);return i<0?tiers.length:i};
+  const ref=(id,from)=>{const c=card(id);return flat(title(c))+(c.tab!==from?` (${flat(tabOf(c.tab).name)})`:"")};
+  for(const t of S.doc.tabs){
+    const cs=tabCards(t.id).sort((a,b)=>rank(a)-rank(b)||a.y-b.y||a.x-b.x);
+    out.push(`## ${flat(t.name)}`,"",`${cs.length} card(s), total cost ${cs.reduce((a,c)=>a+(c.cost||0),0)} points`,"");
+    for(const c of cs){
+      out.push(`### ${flat(title(c))}`,"");
+      const add=(k,v)=>{if(v)out.push(`- ${k}: ${v}`)};
+      add("Kind",c.kind);add("Cost",c.cost===null?"not set":c.cost+" points");add("Tier",c.tier);add("Belongs to",flat(c.owner));add("State",c.state);
+      const ps=parents(c.id);
+      add(ps.length>1?`Needs ${c.requires==="any"?"ANY":"ALL"} of`:"Needs",ps.map(p=>ref(p,c.tab)).join(", "));
+      add("Excludes",S.doc.links.filter(l=>l.type==="excludes"&&(l.from===c.id||l.to===c.id)).map(l=>ref(l.from===c.id?l.to:l.from,c.tab)).join(", "));
+      add("Unlocks blocks",c.blocks.join("; "));add("Stat changes",c.stats.join("; "));
+      if(c.note.trim())out.push("",c.note.trim());
+      out.push("");
+    }
+  }
+  return out.join("\r\n");
+}
+$("bPng").onclick=exportPng;
+$("bMd").onclick=()=>download(new Blob([markdown()],{type:"text/markdown"}),safeName()+".md");
+
+/* ---------- toolbar and keys ---------- */
+function linkMode(m){S.linkType=m;$("bNeeds").classList.toggle("on",m==="needs");$("bExcl").classList.toggle("on",m==="excludes")}
+$("bNeeds").onclick=()=>linkMode("needs");$("bExcl").onclick=()=>linkMode("excludes");
+$("bUndo").onclick=undo;$("bRedo").onclick=redo;$("bFit").onclick=fit;
+$("bTiers").onclick=()=>{change(()=>curTab().tierLines=!curTab().tierLines);tabsBar()};
+$("bLink").onclick=startLink;
+function closeMenu(){document.body.classList.remove("menuOpen")}
+$("bMenu").onclick=()=>document.body.classList.toggle("menuOpen");
+$("menu").addEventListener("click",e=>{if(e.target.closest("button"))closeMenu()});
+const compact=matchMedia("(max-width:760px), (max-height:500px)");
+function layout(){
+  document.body.classList.toggle("compact",compact.matches);closeMenu();
+  if(compact.matches){$("menu").append($("tabOps"));$("search").after($("results"))}
+  else{$("bar2").append($("tabOps"));$("wrap").append($("results"))}
+}
+compact.addEventListener("change",()=>{layout();draw()});layout();
+// keep the sheet above the on-screen keyboard
+function keyboard(){
+  const v=visualViewport,s=document.documentElement.style;
+  s.setProperty("--kb",Math.max(0,innerHeight-v.height-v.offsetTop)+"px");s.setProperty("--vvh",v.height+"px");
+  const f=document.activeElement;
+  if($("panel").contains(f)&&document.body.classList.contains("typing"))f.scrollIntoView({block:"center"});
+}
+visualViewport.addEventListener("resize",keyboard);visualViewport.addEventListener("scroll",keyboard);
+$("panel").addEventListener("focusin",e=>{
+  if(!e.target.matches("textarea,input:not([type=file]):not([type=color])"))return;
+  document.body.classList.add("typing");setTimeout(()=>{keyboard();if(touchUsed)e.target.scrollIntoView({block:"center"})},250);
+});
+$("panel").addEventListener("focusout",()=>setTimeout(()=>{if(!$("panel").contains(document.activeElement))document.body.classList.remove("typing")},100));
+addEventListener("keydown",e=>{
+  const k=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey;
+  if(ctrl&&k==="s"){e.preventDefault();if(!$("dlg").open)save(e.shiftKey);return}
+  if($("dlg").open||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;
+  if(k==="escape"){if(S.linking)endLink();else if(drag)cancelDrag();else{S.sel.clear();panel();draw()}return}
+  if(drag)return;
+  if(ctrl&&k==="z"){e.preventDefault();e.shiftKey?redo():undo()}
+  else if(ctrl&&k==="y"){e.preventDefault();redo()}
+  else if(ctrl&&k==="c")copySel();
+  else if(ctrl&&k==="x"){copySel();deleteSel()}
+  else if(ctrl&&k==="v"){e.preventDefault();paste()}
+  else if(ctrl&&k==="a"){e.preventDefault();S.sel=new Set(tabCards().map(c=>c.id));panel();draw()}
+  else if(k==="delete"||k==="backspace")deleteSel();
+});
+new ResizeObserver(()=>draw()).observe($("wrap"));
+
+(async()=>{
+  linkMode("needs");setDoc(S.doc,"",false);
+  try{
+    const last=await dbDo("readonly",s=>s.get("last")),kept=last&&await readCopy(last);
+    // only if nothing was done while the browser copy was loading
+    if(kept&&S.rev===S.savedRev&&!S.undo.length){
+      setDoc(normalize(kept.doc).doc,kept.fileName||"",kept.dirty);
+      if(kept.dirty)toast("Restored your unsaved work from the browser copy.");
+    }
+  }catch(e){}
+  window.ready=true;
+})();
+// ask the browser not to throw the copy away
+navigator.storage?.persist?.().catch(()=>{});
+// from a web address only: keep the page available without a connection
+if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol)){
+  navigator.serviceWorker.register("sw.js").then(()=>navigator.serviceWorker.ready)
+    .then(()=>caches.open("tech-tree-editor")).then(c=>c.add(location.href)).catch(()=>{});
+}
+</script>
+</body>
+</html>
